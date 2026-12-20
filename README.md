@@ -10,14 +10,12 @@ Pune PG Canteen is one system with four connected screens that share the same de
 | Admin | `/admin` | Manager: sales, orders, menu, CSV export | Staff PIN |
 
 ## Run locally
-1. Install Node.js 18 or newer. No npm install is needed (the app uses only built-in Node modules).
+1. Install Node.js 18 or newer.
 2. Set a staff PIN (required before going live):
    - Windows PowerShell: `$env:STAFF_PIN="your-pin"; node server.js`
    - macOS / Linux: `STAFF_PIN=your-pin node server.js`
    If not set, the PIN defaults to `1234`.
-3. Open `http://localhost:3000`. You can also run `npm start`.
-
-Copy `.env.example` to `.env` to keep your settings in one place.
+3. Open `http://localhost:3000`.
 
 ## Menu
 Add, price, and hide dishes from the Admin screen under "Menu management". The starting menu is defined in `SEED_MENU` in `server.js` and is only used on first run.

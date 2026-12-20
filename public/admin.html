@@ -24,6 +24,7 @@
       <label>Delivery fee (₹)<input id="sFee" type="number" min="0"></label>
       <label>Minimum order (₹)<input id="sMin" type="number" min="0"></label>
       <label>WhatsApp number (with country code)<input id="sWa" inputmode="tel" placeholder="919876500000"></label>
+      <label style="grid-column:1/-1">Android app download link (optional)<input id="sApp" placeholder="https://..."></label>
       <label style="grid-column:1/-1">Message shown to customers<input id="sBusy" placeholder="e.g. Heavy rush today, expect 20 min extra"></label>
     </div>
     <div class="row" style="margin-top:12px"><button id="sSave">Save settings</button><span class="mute" id="sMsg"></span></div>
@@ -133,11 +134,11 @@ async function loadSettings() {
   const s = await api('/api/admin/settings');
   $('#sShop').value = String(s.shopOpen);
   $('#sPay').value = s.cashEnabled && s.upiEnabled ? 'both' : s.cashEnabled ? 'cash' : 'upi';
-  $('#sUpi').value = s.upiId; $('#sUpiName').value = s.upiName; $('#sFee').value = s.deliveryFee; $('#sMin').value = s.minOrder; $('#sBusy').value = s.busyMessage; $('#sWa').value = s.whatsappNumber || '';
+  $('#sUpi').value = s.upiId; $('#sUpiName').value = s.upiName; $('#sFee').value = s.deliveryFee; $('#sMin').value = s.minOrder; $('#sBusy').value = s.busyMessage; $('#sWa').value = s.whatsappNumber || ''; $('#sApp').value = s.androidAppUrl || '';
 }
 $('#sSave').onclick = async () => {
   const pay = $('#sPay').value;
-  const body = { shopOpen: $('#sShop').value === 'true', cashEnabled: pay !== 'upi', upiEnabled: pay !== 'cash', upiId: $('#sUpi').value.trim(), upiName: $('#sUpiName').value.trim() || 'Pune PG Canteen', deliveryFee: Number($('#sFee').value || 0), minOrder: Number($('#sMin').value || 0), busyMessage: $('#sBusy').value.trim(), whatsappNumber: $('#sWa').value.replace(/\D/g, '') };
+  const body = { shopOpen: $('#sShop').value === 'true', cashEnabled: pay !== 'upi', upiEnabled: pay !== 'cash', upiId: $('#sUpi').value.trim(), upiName: $('#sUpiName').value.trim() || 'Pune PG Canteen', deliveryFee: Number($('#sFee').value || 0), minOrder: Number($('#sMin').value || 0), busyMessage: $('#sBusy').value.trim(), whatsappNumber: $('#sWa').value.replace(/\D/g, ''), androidAppUrl: $('#sApp').value.trim() };
   try { await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(body) }); $('#sMsg').textContent = 'Saved'; setTimeout(() => { $('#sMsg').textContent = ''; }, 2000); }
   catch (e) { $('#sMsg').textContent = e.message; }
 };

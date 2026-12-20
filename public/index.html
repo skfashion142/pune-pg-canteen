@@ -40,7 +40,7 @@
 </style>
 </head>
 <body>
-<header><h1>Pune PG Canteen</h1><span class="badge" id="cartBadge">Cart · 0</span></header>
+<header><h1>Pune PG Canteen</h1><div class="row" style="gap:8px"><button class="ghost" id="installBtn" hidden>Install app</button><span class="badge" id="cartBadge">Cart · 0</span></div></header>
 <main>
   <section class="hero">
     <h2>Fresh from our kitchen to your room.</h2>
@@ -100,6 +100,16 @@
       </div>
     </div>
   </div>
+  <section class="card" id="getApp" style="margin-top:30px">
+    <h2 style="margin:0 0 6px">Get the Pune PG Canteen app</h2>
+    <p class="mute" style="margin:0 0 14px">Order faster from your home screen. Works like an app, no app store needed.</p>
+    <div class="row" style="gap:10px">
+      <button id="installBtn2">Add to home screen</button>
+      <a id="appBtn" class="upi-btn" hidden target="_blank" rel="noopener" style="background:transparent;color:var(--ivory);border:1px solid var(--line)">Download Android app</a>
+    </div>
+    <div id="iosHelp" class="mute" hidden style="margin-top:14px">On iPhone: tap the Share button in Safari, then "Add to Home Screen".</div>
+    <div id="installDone" class="mute" hidden style="margin-top:14px">Installed. Open Pune PG Canteen from your home screen.</div>
+  </section>
   <section style="margin-top:30px">
     <div class="row"><h2 style="margin:0">Help and support</h2>
       <a id="waBtn" class="upi-btn" hidden target="_blank" rel="noopener" style="background:#25d366;color:#0b0a09">Chat on WhatsApp</a></div>
@@ -215,6 +225,7 @@ function applySettings(s) {
   if (s.upiEnabled) opts.push('<option value="upi">UPI</option>');
   sel.innerHTML = opts.join('') || '<option value="">No payment method available</option>';
   if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  const ap = $('#appBtn'); ap.hidden = !s.androidAppUrl; if (s.androidAppUrl) ap.href = s.androidAppUrl;
   const wa = $('#waBtn'); wa.hidden = !s.whatsappNumber; if (s.whatsappNumber) wa.href = waUrl(s.whatsappNumber, 'Hi, I need help with my order at Pune PG Canteen.');
   const closed = !s.shopOpen;
   $('#place').disabled = closed;
@@ -225,6 +236,22 @@ function applySettings(s) {
 api('/api/menu').then((m) => { menu = m; renderMenu(); renderCart(); });
 api('/api/settings').then(applySettings);
 loadBusy(); setInterval(() => { loadBusy(); api('/api/settings').then(applySettings); }, 15000);
+
+// Install as an app (Android and desktop Chrome: native prompt; iPhone: instructions)
+let deferredPrompt = null;
+const inStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+function showInstall(show) { $('#installBtn').hidden = !show; $('#installBtn2').hidden = !show; }
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; showInstall(true); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; showInstall(false); $('#installDone').hidden = false; });
+async function installApp() {
+  if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; showInstall(false); return; }
+  $('#iosHelp').hidden = false;
+}
+$('#installBtn').onclick = installApp;
+$('#installBtn2').onclick = installApp;
+if (inStandalone) { showInstall(false); $('#getApp').hidden = true; }
+else if (isIOS) { showInstall(true); }
 
 // Support chat: one ticket per customer on this device
 const SUP_KEY = 'canteen_support';

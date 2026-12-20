@@ -21,8 +21,8 @@ const SEED_MENU = [
   { id: 4, name: 'Samosa (2)', price: 30, desc: 'Two potato samosas with tamarind chutney', cat: 'Snacks', available: true, veg: true },
   { id: 5, name: 'Masala chai', price: 15, desc: 'Ginger and cardamom chai in a clay cup', cat: 'Chai', available: true, veg: true }
 ];
-const DEFAULT_SETTINGS = { shopOpen: true, upiId: '', upiName: 'Pune PG Canteen', upiEnabled: true, cashEnabled: true, deliveryFee: 0, minOrder: 0, busyMessage: '', whatsappNumber: '' };
-const SETTING_TYPES = { shopOpen: 'bool', upiEnabled: 'bool', cashEnabled: 'bool', upiId: 'string', upiName: 'string', busyMessage: 'string', deliveryFee: 'number', minOrder: 'number', whatsappNumber: 'string' };
+const DEFAULT_SETTINGS = { shopOpen: true, upiId: '', upiName: 'Pune PG Canteen', upiEnabled: true, cashEnabled: true, deliveryFee: 0, minOrder: 0, busyMessage: '', whatsappNumber: '', androidAppUrl: '' };
+const SETTING_TYPES = { shopOpen: 'bool', upiEnabled: 'bool', cashEnabled: 'bool', upiId: 'string', upiName: 'string', busyMessage: 'string', deliveryFee: 'number', minOrder: 'number', whatsappNumber: 'string', androidAppUrl: 'string' };
 
 let state = fs.existsSync(DATA) ? JSON.parse(fs.readFileSync(DATA, 'utf8')) : {};
 state = Object.assign({ seq: 0, orders: [], menu: SEED_MENU, menuSeq: 5, points: {}, settings: { ...DEFAULT_SETTINGS }, requests: [], reqSeq: 0, support: [], supportSeq: 0 }, state);
@@ -49,7 +49,7 @@ const staffOk = (req, url) => {
 };
 const publicSettings = () => {
   const s = state.settings;
-  return { shopOpen: s.shopOpen, upiId: s.upiId, upiName: s.upiName, upiEnabled: s.upiEnabled && !!s.upiId, cashEnabled: s.cashEnabled, deliveryFee: s.deliveryFee, minOrder: s.minOrder, busyMessage: s.busyMessage, whatsappNumber: s.whatsappNumber };
+  return { shopOpen: s.shopOpen, upiId: s.upiId, upiName: s.upiName, upiEnabled: s.upiEnabled && !!s.upiId, cashEnabled: s.cashEnabled, deliveryFee: s.deliveryFee, minOrder: s.minOrder, busyMessage: s.busyMessage, whatsappNumber: s.whatsappNumber, androidAppUrl: s.androidAppUrl };
 };
 
 function coerce(key, value) {
