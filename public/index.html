@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pune PG Canteen · Fresh food, delivered to your room</title><link rel="stylesheet" href="/style.css">
+<meta name="description" content="Order fresh canteen food delivered straight to your room."><meta name="theme-color" content="#0b0a09">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pune PG Canteen"><link rel="manifest" href="/manifest-customer.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><link rel="icon" href="/icons/icon-192.png">
+<style>
+  .hero { padding: 8px 0 20px; }
+  .hero h2 { font-size: clamp(28px, 5vw, 40px); margin: 0 0 6px; }
+  .hero p { margin: 0; color: var(--mute); }
+  .busy { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(63,174,106,.15); }
+  .filters button { margin-left: 6px; }
+  .filters button.on { background: var(--gold); color: #15110a; border-color: var(--gold); }
+  .dish { display: flex; flex-direction: column; gap: 8px; }
+  .dish .price { color: var(--gold); font-weight: 700; font-size: 16px; }
+  .tag { font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--mute); }
+  .tag.veg { color: var(--green); border-color: rgba(63,174,106,.35); }
+  .tag.nonveg { color: var(--red); border-color: rgba(228,87,46,.35); }
+  .qty { display: inline-flex; align-items: center; gap: 10px; }
+  .qty b { min-width: 18px; text-align: center; }
+  .qty button { width: 36px; padding: 0; }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 16px 0 8px; }
+  .steps span { height: 4px; border-radius: 4px; background: var(--line); }
+  .steps span.on { background: linear-gradient(90deg, var(--gold-soft), var(--gold)); }
+  .step-labels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; font-size: 11px; color: var(--mute); text-align: center; }
+  .step-labels .on { color: var(--gold); }
+  .stars button { background: transparent; color: var(--gold); border: 0; font-size: 26px; padding: 2px 6px; min-height: 40px; }
+  .stars button:hover { transform: scale(1.12); }
+  .total { font-size: 18px; font-weight: 700; }
+  .err { color: var(--red); font-size: 13px; min-height: 18px; margin: 8px 0 0; }
+  .thread { display: grid; gap: 8px; max-height: 280px; overflow: auto; margin-bottom: 8px; }
+  .msg { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); max-width: 86%; }
+  .msg.customer { justify-self: end; border: 1px solid rgba(229,169,60,.35); }
+  .msg.team { justify-self: start; }
+  textarea { width: 100%; background: var(--surface-2); color: var(--ivory); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; }
+  .split { display: grid; gap: 14px; grid-template-columns: 1fr; align-items: start; }
+  .upi-btn { display: inline-block; background: var(--gold); color: #15110a; padding: 11px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+  .upi-btn:hover { text-decoration: none; filter: brightness(1.06); }
+  @media (min-width: 900px) { .split { grid-template-columns: 1.2fr 1fr; } .split.sticky > .side { position: sticky; top: 90px; } }
+</style>
+</head>
+<body>
+<header><h1>Pune PG Canteen</h1><span class="badge" id="cartBadge">Cart · 0</span></header>
+<main>
+  <section class="hero">
+    <h2>Fresh from our kitchen to your room.</h2>
+    <p>Choose your dishes, add your room details, and track your order live.</p>
+  </section>
+
+  <div class="card busy"><span class="dot"></span><span id="busyText" class="mute">Checking the kitchen…</span></div>
+  <div class="card" id="closedNote" hidden style="border-color:rgba(228,87,46,.6);color:var(--red)"></div>
+
+  <div class="row" style="margin:24px 0 12px"><h2 style="margin:0">Today's menu</h2>
+    <div class="filters"><button class="ghost on" data-f="all">All</button><button class="ghost" data-f="veg">Veg</button><button class="ghost" data-f="nonveg">Non-veg</button></div>
+  </div>
+  <div id="menu" class="grid2"></div>
+
+  <div class="card" id="reorderCard" hidden><div class="row"><span>Want your last order again?</span><button class="ghost" id="reorder">Reorder</button></div></div>
+
+  <div class="split" style="margin-top:20px">
+    <div>
+      <div class="card" id="addrCard" hidden>
+        <h2 style="margin:0 0 6px">Delivery details</h2>
+        <p class="mute" style="margin:0 0 14px">We deliver to your room. Add your details below.</p>
+        <button class="ghost" id="locate" type="button">Use my current location</button>
+        <p class="mute" id="locHint" style="margin:8px 0 14px">Location sets coordinates only. Please confirm the city, state and PIN code.</p>
+        <div class="grid2">
+          <label>Hostel or building<input id="place" placeholder="e.g. Block B"></label>
+          <label>Room number<input id="room" inputmode="numeric" placeholder="e.g. 214"></label>
+          <label>Floor or flat (optional)<input id="flat" placeholder="e.g. 2nd floor"></label>
+          <label>PIN code<input id="pin" inputmode="numeric" maxlength="6" placeholder="6 digits"></label>
+          <label>City<input id="city"></label>
+          <label>State<input id="state"></label>
+          <label>Mobile number<input id="phone" inputmode="tel" maxlength="10" placeholder="10 digits"></label>
+          <label>Payment<select id="pay"></select></label>
+          <label style="grid-column:1/-1">Note for the kitchen (optional)<input id="note" placeholder="e.g. less spicy, no onion"></label>
+        </div>
+        <p class="err" id="err"></p>
+        <button id="place" style="width:100%;margin-top:6px;padding:13px">Place order</button>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card" id="cartCard" hidden>
+        <h2 style="margin:0 0 12px">Your order</h2>
+        <div id="lines"></div>
+        <div class="row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span>Total</span><span class="total" id="total">₹0</span></div>
+      </div>
+      <div class="card" id="trackCard" hidden>
+        <div class="row"><h2 style="margin:0">Order <span id="oid"></span></h2><span class="badge" id="ostatus"></span></div>
+        <div class="steps" id="steps"></div>
+        <div class="step-labels"><span>Received</span><span>Cooking</span><span>Ready</span><span>On the way</span><span>Delivered</span></div>
+        <p class="mute" id="otext" style="margin-top:14px"></p>
+        <div id="upiBox" hidden style="margin-top:14px"></div>
+        <div id="rateBox" hidden style="margin-top:14px">
+          <p style="margin:0 0 4px">How was your food?</p>
+          <div class="stars" id="stars"></div>
+          <p class="mute" id="thanks"></p>
+        </div>
+        <p class="mute" id="pts" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
+  <section style="margin-top:30px">
+    <div class="row"><h2 style="margin:0">Help and support</h2>
+      <a id="waBtn" class="upi-btn" hidden target="_blank" rel="noopener" style="background:#25d366;color:#0b0a09">Chat on WhatsApp</a></div>
+    <div class="card" style="margin-top:12px">
+      <div class="grid2" id="supFields"><label>Your name<input id="supName" placeholder="Your name"></label><label>Mobile number<input id="supPhone" inputmode="tel" maxlength="10" placeholder="10 digits"></label></div>
+      <div id="supThread" class="thread"><p class="mute" style="margin:0">Send us a message and our team will reply here.</p></div>
+      <label style="margin-top:12px">Message<textarea id="supMsg" rows="3" placeholder="Tell us how we can help"></textarea></label>
+      <p class="err" id="supErr"></p>
+      <button id="supSend" style="margin-top:10px">Send to support</button>
+    </div>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+let S = {}; const cart = {}; let menu = []; let myId = null; let filter = 'all'; let lastOrder = JSON.parse(localStorage.getItem('canteen_last') || 'null');
+const $ = (s) => document.querySelector(s);
+const STEPS = ['New', 'Cooking', 'Ready', 'Out for delivery', 'Delivered'];
+
+function renderMenu() {
+  const list = menu.filter((d) => filter === 'all' || (filter === 'veg' ? d.veg !== false : d.veg === false));
+  $('#menu').innerHTML = list.map((d) => `
+    <div class="card dish">
+      <div class="row"><b style="font-size:16px">${esc(d.name)}</b><span class="price">${money(d.price)}</span></div>
+      <p class="mute" style="margin:0">${esc(d.desc)}</p>
+      <div class="row"><span class="tag ${d.veg === false ? 'nonveg' : 'veg'}">${d.veg === false ? 'Non-veg' : 'Veg'}</span>
+        ${cart[d.id] ? `<span class="qty"><button class="ghost" data-dec="${d.id}">−</button><b>${cart[d.id]}</b><button data-inc="${d.id}">+</button></span>` : `<button data-inc="${d.id}">Add to order</button>`}
+      </div></div>`).join('') || '<p class="empty">No dishes match this filter.</p>';
+}
+function renderCart() {
+  const ids = Object.keys(cart).filter((k) => cart[k] > 0);
+  const find = (k) => menu.find((d) => d.id == k);
+  const total = ids.reduce((s, k) => s + cart[k] * find(k).price, 0);
+  $('#cartBadge').textContent = 'Cart · ' + ids.reduce((s, k) => s + cart[k], 0);
+  $('#cartCard').hidden = !ids.length; $('#addrCard').hidden = !ids.length;
+  $('#lines').innerHTML = ids.map((k) => `<div class="row" style="padding:6px 0"><span>${esc(find(k).name)} × ${cart[k]}</span><span>${money(find(k).price * cart[k])}</span></div>`).join('');
+  $('#total').textContent = money(total + (S.deliveryFee || 0));
+  if (S.deliveryFee) $('#lines').insertAdjacentHTML('beforeend', `<div class="row mute" style="padding:6px 0"><span>Delivery fee</span><span>${money(S.deliveryFee)}</span></div>`);
+  if (S.minOrder && total < S.minOrder) $('#lines').insertAdjacentHTML('beforeend', `<p class="mute" style="margin:8px 0 0">Minimum order is ${money(S.minOrder)}.</p>`);
+  $('#reorderCard').hidden = !(lastOrder && !ids.length && lastOrder.items.length);
+}
+document.addEventListener('click', (e) => {
+  const inc = e.target.dataset.inc, dec = e.target.dataset.dec, f = e.target.dataset.f;
+  if (f) { filter = f; document.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); renderMenu(); return; }
+  if (inc) cart[inc] = (cart[inc] || 0) + 1;
+  if (dec) cart[dec] = Math.max(0, (cart[dec] || 0) - 1);
+  if (inc || dec) { renderMenu(); renderCart(); }
+});
+$('#reorder').onclick = () => {
+  lastOrder.items.forEach((i) => { cart[i.id] = i.qty; });
+  ['place','room','flat','pin','city','state','phone'].forEach((k) => { $('#' + k).value = lastOrder.address[k] || ''; });
+  renderMenu(); renderCart();
+};
+$('#locate').onclick = () => {
+  if (!navigator.geolocation) { $('#locHint').textContent = 'Location is not available on this device. Please enter the address manually.'; return; }
+  navigator.geolocation.getCurrentPosition(
+    (p) => { $('#locHint').textContent = `Location found (${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}). Please confirm the city, state and PIN code.`; },
+    () => { $('#locHint').textContent = 'Location permission was not granted. Please enter the address manually.'; });
+};
+$('#place').onclick = async () => {
+  const addr = {};
+  ['place','room','flat','pin','city','state','phone'].forEach((k) => addr[k] = $('#' + k).value.trim());
+  const items = Object.keys(cart).filter((k) => cart[k] > 0).map((k) => ({ id: Number(k), qty: cart[k] }));
+  $('#err').textContent = '';
+  try {
+    const o = await api('/api/orders', { method: 'POST', body: JSON.stringify({ items, address: addr, pay: $('#pay').value, note: $('#note').value }) });
+    myId = o.id;
+    lastOrder = { items, address: addr };
+    localStorage.setItem('canteen_last', JSON.stringify(lastOrder));
+    Object.keys(cart).forEach((k) => delete cart[k]);
+    renderMenu(); renderCart();
+    $('#addrCard').hidden = true; $('#cartCard').hidden = true;
+    $('#trackCard').hidden = false; $('#oid').textContent = '#' + o.id;
+    if (o.pay === 'UPI' && S.upiId) {
+      $('#upiBox').hidden = false;
+      $('#upiBox').innerHTML = `<p style="margin:0 0 10px">Pay <b>${money(o.total)}</b> to <b>${esc(S.upiId)}</b></p><a class="upi-btn" href="upi://pay?pa=${encodeURIComponent(S.upiId)}&pn=${encodeURIComponent(S.upiName || 'Pune PG Canteen')}&am=${o.total}&cu=INR&tn=${encodeURIComponent('Pune PG Canteen order #' + o.id)}">Open UPI app to pay</a><p class="mute" style="margin:10px 0 0">After you pay, our team confirms it here.</p>`;
+    }
+    live(track, '?order=' + o.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (err) { $('#err').textContent = err.message; }
+};
+function track(orders) {
+  if (!myId) return;
+  const o = orders.find((x) => x.id === myId); if (!o) return;
+  const idx = ['new', 'cooking', 'ready', 'out', 'delivered'].indexOf(o.status);
+  $('#ostatus').textContent = STEPS[idx]; $('#ostatus').className = 'badge ' + o.status;
+  $('#steps').innerHTML = STEPS.map((_, i) => `<span class="${i <= idx ? 'on' : ''}"></span>`).join('');
+  $('#otext').textContent = idx === 4 ? 'Your order has been delivered. Enjoy your meal!' : idx === 3 ? 'Your order is on the way to your room.' : 'Our kitchen has received your order. This status updates live.';
+  if (idx === 4 && !o.rating) {
+    $('#rateBox').hidden = false;
+    $('#stars').innerHTML = [1,2,3,4,5].map((n) => `<button data-star="${n}" aria-label="${n} stars">★</button>`).join('');
+  } else if (o.rating) {
+    $('#rateBox').hidden = false; $('#stars').innerHTML = '<span style="color:var(--gold);font-size:22px">' + '★'.repeat(o.rating) + '</span>';
+    $('#thanks').textContent = 'Thank you for your feedback!';
+  }
+  $('#upiBox').hidden = !(o.pay === 'UPI' && !o.paid && S.upiId);
+  if (o.pay === 'UPI' && o.paid) $('#otext').textContent = 'Payment received. Thank you!';
+  const phone = (lastOrder && lastOrder.address.phone) || '';
+  if (phone) api('/api/points?phone=' + phone).then((r) => { $('#pts').textContent = `Pune PG Canteen points: ${r.points} · you earn 1 point for every ₹10 spent`; });
+}
+document.addEventListener('click', async (e) => {
+  const s = e.target.dataset.star; if (!s || !myId) return;
+  await api(`/api/orders/${myId}/rate`, { method: 'POST', body: JSON.stringify({ phone: lastOrder.address.phone, stars: Number(s) }) });
+  $('#thanks').textContent = 'Thank you for your feedback!';
+});
+async function loadBusy() {
+  const s = await api('/api/status');
+  $('#busyText').textContent = s.queue ? `${s.queue} order${s.queue > 1 ? 's' : ''} in the kitchen. New orders are ready in about ${s.eta} min.` : `Kitchen is free. Your order will be ready in about ${s.eta} min.`;
+}
+function applySettings(s) {
+  S = s;
+  const sel = $('#pay'); const prev = sel.value; const opts = [];
+  if (s.cashEnabled) opts.push('<option value="cod">Cash on delivery</option>');
+  if (s.upiEnabled) opts.push('<option value="upi">UPI</option>');
+  sel.innerHTML = opts.join('') || '<option value="">No payment method available</option>';
+  if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  const wa = $('#waBtn'); wa.hidden = !s.whatsappNumber; if (s.whatsappNumber) wa.href = waUrl(s.whatsappNumber, 'Hi, I need help with my order at Pune PG Canteen.');
+  const closed = !s.shopOpen;
+  $('#place').disabled = closed;
+  $('#closedNote').hidden = !closed;
+  $('#closedNote').textContent = 'We are not taking orders right now. Please check back soon.';
+  renderCart();
+}
+api('/api/menu').then((m) => { menu = m; renderMenu(); renderCart(); });
+api('/api/settings').then(applySettings);
+loadBusy(); setInterval(() => { loadBusy(); api('/api/settings').then(applySettings); }, 15000);
+
+// Support chat: one ticket per customer on this device
+const SUP_KEY = 'canteen_support';
+let supTicket = JSON.parse(localStorage.getItem(SUP_KEY) || 'null');
+function renderSupport() {
+  if (!supTicket) return;
+  $('#supFields').hidden = true;
+  $('#supThread').innerHTML = supTicket.messages.map((m) => `<div class="msg ${m.from === 'team' ? 'team' : 'customer'}"><span class="mute" style="font-size:11px">${m.from === 'team' ? 'Pune PG Canteen team' : 'You'} · ${clock(m.at)}</span><div>${esc(m.text)}</div></div>`).join('');
+  $('#supThread').scrollTop = 1e6;
+}
+async function refreshSupport() {
+  if (!supTicket) return;
+  try { supTicket = await api(`/api/support/${supTicket.id}?phone=${supTicket.phone}`); localStorage.setItem(SUP_KEY, JSON.stringify(supTicket)); renderSupport(); } catch (e) {}
+}
+$('#supSend').onclick = async () => {
+  $('#supErr').textContent = '';
+  const message = $('#supMsg').value.trim();
+  try {
+    if (supTicket) {
+      supTicket = await api('/api/support/' + supTicket.id, { method: 'POST', body: JSON.stringify({ phone: supTicket.phone, message }) });
+    } else {
+      supTicket = await api('/api/support', { method: 'POST', body: JSON.stringify({ phone: $('#supPhone').value.trim(), name: $('#supName').value.trim(), message }) });
+    }
+    localStorage.setItem(SUP_KEY, JSON.stringify(supTicket));
+    $('#supMsg').value = ''; renderSupport();
+  } catch (e) { $('#supErr').textContent = e.message; }
+};
+if (supTicket) { renderSupport(); refreshSupport(); }
+setInterval(refreshSupport, 10000);
+
+</script>
+</body></html>

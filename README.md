@@ -1,0 +1,86 @@
+# Pune PG Canteen
+
+Pune PG Canteen is one system with four connected screens that share the same design:
+
+| Screen | URL | Who uses it | Sign in |
+|---|---|---|---|
+| Customer website | `/` | Students and staff who order food | No |
+| Kitchen | `/kitchen` | Kitchen team: new orders, production list | Staff PIN |
+| Delivery | `/delivery` | Delivery team: runs grouped by hostel block | Staff PIN |
+| Admin | `/admin` | Manager: sales, orders, menu, CSV export | Staff PIN |
+
+## Run locally
+1. Install Node.js 18 or newer. No npm install is needed (the app uses only built-in Node modules).
+2. Set a staff PIN (required before going live):
+   - Windows PowerShell: `$env:STAFF_PIN="your-pin"; node server.js`
+   - macOS / Linux: `STAFF_PIN=your-pin node server.js`
+   If not set, the PIN defaults to `1234`.
+3. Open `http://localhost:3000`. You can also run `npm start`.
+
+Copy `.env.example` to `.env` to keep your settings in one place.
+
+## Menu
+Add, price, and hide dishes from the Admin screen under "Menu management". The starting menu is defined in `SEED_MENU` in `server.js` and is only used on first run.
+
+## Features
+- **Customer:** menu with Veg / Non-veg filter, cart, delivery details (GPS or manual entry), kitchen wait-time banner, order notes, live order tracking, reorder last order, 1–5 star rating after delivery, and reward points (1 point per ₹10).
+- **Kitchen:** open orders oldest first, production list showing total portions per dish, and an age timer that highlights orders older than 15 minutes.
+- **Delivery:** orders grouped by hostel block, cash to collect, one-tap status updates, and direct calling.
+- **Admin:** today's orders, active orders, sales, average rating, top dishes, cash vs UPI split, full order table, CSV export, and menu management.
+
+## Security
+- Staff screens and staff API calls require the PIN.
+- Customers only receive live updates for their own order.
+- Staff sessions end when the server restarts.
+
+## Data
+Orders and menu are stored in `data.json`.
+
+## Not included yet
+- Customer accounts and phone OTP sign-in
+- Individual staff accounts and roles
+- Online payment gateway (UPI and card are labels only)
+- Production database
+
+## Store settings (Admin, "Store settings")
+- **Shop status:** open or closed. When closed, customers see a notice and cannot place orders.
+- **Payment methods:** cash, UPI, or both.
+- **UPI ID and name:** customers who choose UPI get a "Open UPI app to pay" button with the exact amount, and the UPI ID is shown. Payment is confirmed by the team with "Mark paid" (in Admin orders table or on the Delivery screen).
+- **Delivery fee and minimum order:** applied at checkout and shown in the cart.
+- **Customer message:** a banner shown on the customer website.
+
+## Assistant (Admin, "Assistant")
+Type a request in plain English. Examples: "set price of paneer roll to 85", "hide samosa", "show samosa", "close the shop", "open the shop", "upi id set shop@upi", "delivery fee 10", "minimum order 50", "add dish cold coffee price 60 category drinks", "order 12 is ready", "mark order 12 paid", "sales today".
+
+Anything it cannot do is saved to **Requests from the assistant** for the team to follow up. Mark it done when handled.
+
+**Smarter AI mode (optional):** set the environment variable `ANTHROPIC_API_KEY` (and optionally `ASSISTANT_MODEL`). The assistant then understands free-form requests with Claude. Without the key it uses the built-in command rules above, which work offline.
+
+## Products (Admin and Kitchen)
+Admin ("Menu management") and Kitchen ("Add a new product") can add dishes. New dishes appear on the customer website straight away. Admin can also change prices and hide or show dishes.
+
+## AI assistant (every staff screen)
+The AI button (bottom right) is on the Kitchen, Delivery and Admin screens. Type a request, or tap **Mic** and speak (Chrome and Android Chrome). Examples:
+- "add product cold coffee price 60 category drinks"
+- "hide samosa", "show samosa", "set price of paneer roll to 85"
+- "close the shop", "open the shop", "delivery fee 10", "minimum order 50"
+- "reply to ticket 3 saying your order is on the way"
+- "order 12 is ready", "mark order 12 paid", "sales today", "what can you do"
+
+Anything it cannot do is saved under Requests for the team.
+
+## Customer support and WhatsApp
+- **Customer website:** "Help and support" section. Customers send a message and see replies from the team in the same place. Each device keeps one support conversation.
+- **Admin:** "Customer support inbox" lists all messages. Reply there, close a conversation, or tap **WhatsApp** to message the customer directly.
+- **WhatsApp button:** set your WhatsApp number in Admin → Store settings (with country code, for example 919876500000). Customers then see "Chat on WhatsApp" on the website.
+- WhatsApp links open the WhatsApp app or web with a pre-filled message. Sending automatically from the system needs the WhatsApp Business API, which is not included.
+
+## AI providers (the assistant tries them in this order)
+1. **Claude** if `ANTHROPIC_API_KEY` is set (paid).
+2. **Google Gemini** if `GEMINI_API_KEY` is set. Google AI Studio gives a free key with no card. Optional: `GEMINI_MODEL` (default `gemini-2.0-flash`).
+3. **Keyless free service** (`text.pollinations.ai`, no account). On by default. Set `AI_KEYLESS=0` to turn it off. It is a third-party service, so it may be slow or unavailable, and the request text (including dish names and commands) is sent to it.
+4. **Built-in commands** (always available, offline). Covers the commands listed above.
+
+If a provider fails or takes more than 8 seconds, the next one is used. The assistant never stops working because of AI.
+
+**Recommended:** create a free Gemini key at Google AI Studio and set `GEMINI_API_KEY`. It is more reliable than the keyless option and does not need a card.

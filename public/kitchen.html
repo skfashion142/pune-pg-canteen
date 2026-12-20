@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kitchen · Pune PG Canteen</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest-kitchen.webmanifest"><link rel="icon" href="/icons/icon-192.png"><meta name="theme-color" content="#0b0a09"></head>
+<body data-staff="1">
+<header><div><h1>Kitchen</h1><div class="sub">Live order queue</div></div><span class="badge" id="count">0 open</span></header>
+<main>
+  <div class="card"><div class="row" style="margin-bottom:10px"><b>Production list</b><span class="mute">Total portions to prepare</span></div><div id="prep" class="mute">No open orders.</div></div>
+  <div class="card"><h2 style="margin:0 0 12px">Add a new product</h2>
+    <div class="grid2"><label>Name<input id="pName" placeholder="e.g. Cold coffee"></label><label>Price (₹)<input id="pPrice" type="number" min="1"></label>
+    <label>Category<input id="pCat" placeholder="Thali, Snacks, Chai"></label><label>Type<select id="pVeg"><option value="1">Veg</option><option value="0">Non-veg</option></select></label></div>
+    <div class="row" style="margin-top:12px"><button id="pAdd">Add product</button><span class="mute" id="pMsg"></span></div></div>
+  <h2>Open orders <span class="mute" style="font-size:13px;font-family:Inter">oldest first</span></h2>
+  <div id="list"></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+let orders = [];
+function render() {
+  const open = orders.filter((o) => o.status === 'new' || o.status === 'cooking').sort((a, b) => a.createdAt - b.createdAt);
+  $('#count').textContent = open.length + ' open';
+  const prep = {};
+  open.forEach((o) => o.items.forEach((i) => { prep[i.name] = (prep[i.name] || 0) + i.qty; }));
+  $('#prep').innerHTML = Object.keys(prep).length ? Object.entries(prep).map(([n, q]) => `<div class="row" style="padding:5px 0"><span>${esc(n)}</span><b style="color:var(--gold)">${q}</b></div>`).join('') : 'No open orders.';
+  const now = Date.now();
+  $('#list').innerHTML = open.length ? open.map((o) => {
+    const mins = Math.floor((now - o.createdAt) / 60000);
+    const late = mins > 15;
+    return `<div class="card" style="${late ? 'border-color:rgba(228,87,46,.6)' : ''}">
+      <div class="row"><b>Room ${esc(o.address.room)} · ${esc(o.address.place)}</b><span class="badge ${o.status}" style="${late ? 'color:var(--red)' : ''}">${LABEL[o.status]} · ${mins} min</span></div>
+      <div style="margin:10px 0">${o.items.map((i) => `<div>${esc(i.name)} × ${i.qty}</div>`).join('')}</div>
+      ${o.note ? `<p class="mute" style="margin:0 0 10px">Note: ${esc(o.note)}</p>` : ''}
+      <div class="row"><span class="mute">#${o.id} · received ${clock(o.createdAt)}</span>
+        ${o.status === 'new' ? `<button data-go="${o.id}" data-to="cooking">Start cooking</button>` : `<button data-go="${o.id}" data-to="ready">Mark ready</button>`}
+      </div></div>`;
+  }).join('') : '<p class="empty">No open orders right now.</p>';
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  await api('/api/orders/' + b.dataset.go, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.to }) });
+});
+live((all) => { orders = all; render(); });
+setInterval(render, 30000);
+
+document.getElementById('pAdd').onclick = async () => {
+  const msg = document.getElementById('pMsg');
+  try {
+    await api('/api/admin/menu', { method: 'POST', body: JSON.stringify({ name: document.getElementById('pName').value, price: document.getElementById('pPrice').value, cat: document.getElementById('pCat').value, veg: document.getElementById('pVeg').value === '1', desc: '' }) });
+    ['pName', 'pPrice', 'pCat'].forEach((i) => { document.getElementById(i).value = ''; });
+    msg.textContent = 'Product added and live on the website.'; setTimeout(() => { msg.textContent = ''; }, 3000);
+  } catch (e) { msg.textContent = e.message; }
+};
+
+</script>
+</body></html>

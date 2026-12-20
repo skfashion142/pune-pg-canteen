@@ -1,0 +1,18 @@
+# Render deploy config. Connect the GitHub repo in Render: New > Blueprint.
+services:
+  - type: web
+    name: pune-pg-canteen
+    runtime: node
+    plan: free
+    buildCommand: echo "No build step needed"
+    startCommand: node server.js
+    healthCheckPath: /api/settings
+    envVars:
+      - key: STAFF_PIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_KEYLESS
+        value: "1"

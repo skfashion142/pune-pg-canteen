@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Delivery · Pune PG Canteen</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest-delivery.webmanifest"><link rel="icon" href="/icons/icon-192.png"><meta name="theme-color" content="#0b0a09"></head>
+<body data-staff="1">
+<header><div><h1>Delivery</h1><div class="sub">Runs grouped by hostel block</div></div><span class="badge" id="count">0 active</span></header>
+<main>
+  <div class="card"><div class="row"><div><div class="mute">Cash to collect</div><div id="cash" style="font:700 26px 'Playfair Display',serif;color:var(--gold)">₹0</div></div><span class="mute">Cash on delivery orders still to be paid</span></div></div>
+  <div id="list"></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+let orders = [];
+function render() {
+  const open = orders.filter((o) => o.status === 'ready' || o.status === 'out');
+  $('#count').textContent = open.length + ' active';
+  const cash = open.filter((o) => o.pay !== 'UPI').reduce((s, o) => s + o.total, 0);
+  $('#cash').textContent = money(cash);
+  const groups = {};
+  open.forEach((o) => { (groups[o.address.place] = groups[o.address.place] || []).push(o); });
+  $('#list').innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([place, list]) => `
+    <h2>${esc(place)} <span class="mute" style="font:500 13px Inter">· ${list.length} deliver${list.length > 1 ? 'ies' : 'y'}</span></h2>
+    ${list.map((o) => `
+    <div class="card">
+      <div class="row"><b>Room ${esc(o.address.room)}${o.address.flat ? ', ' + esc(o.address.flat) : ''}</b><span class="badge ${o.status}">${LABEL[o.status]}</span></div>
+      <p class="mute" style="margin:6px 0">${esc(o.address.city)}, ${esc(o.address.state)} · ${esc(o.address.pin)}</p>
+      <p style="margin:6px 0"><a href="tel:${esc(o.address.phone)}">${esc(o.address.phone)}</a> · ${o.items.map((i) => `${esc(i.name)} × ${i.qty}`).join(', ')}</p>
+      ${o.note ? `<p class="mute" style="margin:6px 0">Note: ${esc(o.note)}</p>` : ''}
+      <div class="row" style="margin-top:10px"><span><b>${money(o.total)}</b> · <span class="mute">${o.pay === 'UPI' ? (o.paid ? 'Paid by UPI' : 'UPI pending · <a href="#" data-paid="' + o.id + '">mark paid</a>') : 'Collect cash'}</span></span>
+        ${o.status === 'ready' ? `<button data-go="${o.id}" data-to="out">Picked up</button>` : `<button data-go="${o.id}" data-to="delivered">Delivered</button>`}
+      </div></div>`).join('')}`).join('') : '<p class="empty">No deliveries right now.</p>';
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  await api('/api/orders/' + b.dataset.go, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.to }) });
+});
+document.addEventListener('click', async (e) => {
+  const id = e.target.dataset.paid; if (!id) return; e.preventDefault();
+  await api('/api/orders/' + id, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+});
+live((all) => { orders = all; render(); });
+</script>
+</body></html>
