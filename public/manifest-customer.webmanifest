@@ -1,7 +1,7 @@
 {
   "name": "Pune PG Canteen · Order online",
   "short_name": "PG Canteen",
-  "description": "Browse the menu, order and track live.",
+  "description": "Fresh canteen food delivered to your room. Order, pay by UPI or cash, and track your order live.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
