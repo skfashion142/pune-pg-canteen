@@ -90,3 +90,6 @@ If a provider fails or takes more than 8 seconds, the next one is used. The assi
 
 ## 3D hero
 The customer website shows a real 3D plate (three.js, served locally from `public/vendor/`). It uses the thali photo as the surface and turns with the cursor, finger or scroll, with a soft shadow and steam. It is switched off automatically for reduced-motion settings and when the browser has no WebGL.
+
+## Look and feel
+The customer website uses the reference design: an intro curtain, a photo hero with floating spice bubbles, live kitchen status and dish photos on menu cards. The 3D plate is shown below the hero.
