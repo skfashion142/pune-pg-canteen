@@ -82,3 +82,8 @@ Anything it cannot do is saved under Requests for the team.
 If a provider fails or takes more than 8 seconds, the next one is used. The assistant never stops working because of AI.
 
 **Recommended:** create a free Gemini key at Google AI Studio and set `GEMINI_API_KEY`. It is more reliable than the keyless option and does not need a card.
+
+## Deploy in one go (GitHub + Render + Play Store)
+1. **Website + backend:** push this repo to GitHub, then Render: New > Blueprint (uses `render.yaml`). Set `STAFF_PIN` and `GEMINI_API_KEY`.
+2. **Android app:** copy the Render HTTPS URL into `pune-pg-canteen-app/capacitor.config.json` (`server.url`), run `npx cap sync android`, then build the signed AAB or APK in Android Studio.
+3. **Install from the website:** set "Android app download link" in Admin > Store settings to your APK or Play Store link.

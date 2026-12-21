@@ -33,6 +33,14 @@
   .msg.customer { justify-self: end; border: 1px solid rgba(229,169,60,.35); }
   .msg.team { justify-self: start; }
   textarea { width: 100%; background: var(--surface-2); color: var(--ivory); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; }
+  .dish-wrap { perspective: 1100px; }
+  .dish { position: relative; transform-style: preserve-3d; transition: transform .35s cubic-bezier(.2,.7,.2,1), border-color .2s, box-shadow .35s; will-change: transform; overflow: hidden; }
+  .dish::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255,214,140,.22), transparent 55%); mix-blend-mode: soft-light; }
+  .dish:hover { box-shadow: 0 24px 50px rgba(0,0,0,.55), 0 0 0 1px rgba(229,169,60,.25); }
+  .dish:hover::after { opacity: 1; }
+  .reveal { opacity: 0; transform: translateY(26px) scale(.98); transition: opacity .7s ease, transform .9s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .dish { transition: none; } }
   .split { display: grid; gap: 14px; grid-template-columns: 1fr; align-items: start; }
   .upi-btn { display: inline-block; background: var(--gold); color: #15110a; padding: 11px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; }
   .upi-btn:hover { text-decoration: none; filter: brightness(1.06); }
@@ -131,12 +139,12 @@ const STEPS = ['New', 'Cooking', 'Ready', 'Out for delivery', 'Delivered'];
 function renderMenu() {
   const list = menu.filter((d) => filter === 'all' || (filter === 'veg' ? d.veg !== false : d.veg === false));
   $('#menu').innerHTML = list.map((d) => `
-    <div class="card dish">
+    <div class="dish-wrap"><div class="card dish reveal">
       <div class="row"><b style="font-size:16px">${esc(d.name)}</b><span class="price">${money(d.price)}</span></div>
       <p class="mute" style="margin:0">${esc(d.desc)}</p>
       <div class="row"><span class="tag ${d.veg === false ? 'nonveg' : 'veg'}">${d.veg === false ? 'Non-veg' : 'Veg'}</span>
         ${cart[d.id] ? `<span class="qty"><button class="ghost" data-dec="${d.id}">−</button><b>${cart[d.id]}</b><button data-inc="${d.id}">+</button></span>` : `<button data-inc="${d.id}">Add to order</button>`}
-      </div></div>`).join('') || '<p class="empty">No dishes match this filter.</p>';
+      </div></div></div>`).join('') || '<p class="empty">No dishes match this filter.</p>';
 }
 function renderCart() {
   const ids = Object.keys(cart).filter((k) => cart[k] > 0);
@@ -282,5 +290,29 @@ $('#supSend').onclick = async () => {
 if (supTicket) { renderSupport(); refreshSupport(); }
 setInterval(refreshSupport, 10000);
 
+
+// Cinematic menu: scroll reveal, 3D tilt and light sheen that follow the pointer
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const dishObserver = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
+  entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); dishObserver.unobserve(e.target); } });
+}, { threshold: 0.12 }) : null;
+function observeDishes() {
+  document.querySelectorAll('#menu .reveal').forEach((el, i) => {
+    el.style.transitionDelay = (i % 6) * 70 + 'ms';
+    if (dishObserver && !reduceMotion) dishObserver.observe(el); else el.classList.add('in');
+    el.addEventListener('pointerleave', () => { el.style.transform = ''; });
+  });
+}
+const baseRenderMenu = renderMenu;
+renderMenu = function () { baseRenderMenu(); observeDishes(); };
+document.getElementById('menu').addEventListener('pointermove', (e) => {
+  const card = e.target.closest('.dish');
+  if (!card || reduceMotion) return;
+  const r = card.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  card.style.transform = `rotateX(${((0.5 - y) * 10).toFixed(2)}deg) rotateY(${((x - 0.5) * 12).toFixed(2)}deg) translateZ(10px)`;
+  card.style.setProperty('--mx', (x * 100) + '%');
+  card.style.setProperty('--my', (y * 100) + '%');
+});
 </script>
 </body></html>
