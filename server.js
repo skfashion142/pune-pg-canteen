@@ -12,7 +12,7 @@ const DATA = path.join(__dirname, 'data.json');
 const PUB = path.join(__dirname, 'public');
 const STATUS = ['new', 'cooking', 'ready', 'out', 'delivered'];
 const PAGES = { '/': 'index.html', '/kitchen': 'kitchen.html', '/delivery': 'delivery.html', '/admin': 'admin.html' };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 const SEED_MENU = [
   { id: 1, name: 'Home-style thali', price: 90, desc: 'Dal, seasonal sabzi, roti, rice and salad', cat: 'Thali', available: true, veg: true },

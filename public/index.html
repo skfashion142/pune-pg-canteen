@@ -33,6 +33,10 @@
   .msg.customer { justify-self: end; border: 1px solid rgba(229,169,60,.35); }
   .msg.team { justify-self: start; }
   textarea { width: 100%; background: var(--surface-2); color: var(--ivory); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; }
+  .hero3d { position: relative; margin: 0 -8px 8px; }
+  #plate3d { display: block; width: 100%; height: min(58vh, 440px); cursor: grab; touch-action: pan-y; }
+  #plate3d:active { cursor: grabbing; }
+  .hint3d { text-align: center; font-size: 12px; margin: -6px 0 6px; }
   .dish-wrap { perspective: 1100px; }
   .dish { position: relative; transform-style: preserve-3d; transition: transform .35s cubic-bezier(.2,.7,.2,1), border-color .2s, box-shadow .35s; will-change: transform; overflow: hidden; }
   .dish::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255,214,140,.22), transparent 55%); mix-blend-mode: soft-light; }
@@ -50,6 +54,10 @@
 <body>
 <header><h1>Pune PG Canteen</h1><div class="row" style="gap:8px"><button class="ghost" id="installBtn" hidden>Install app</button><span class="badge" id="cartBadge">Cart · 0</span></div></header>
 <main>
+  <section class="hero3d" aria-label="Today's thali, 3D">
+    <canvas id="plate3d" aria-label="Interactive 3D thali. Move your mouse or scroll to turn it."></canvas>
+    <p class="mute hint3d">Move your cursor or scroll to turn the plate</p>
+  </section>
   <section class="hero">
     <h2>Fresh from our kitchen to your room.</h2>
     <p>Choose your dishes, add your room details, and track your order live.</p>
@@ -314,5 +322,108 @@ document.getElementById('menu').addEventListener('pointermove', (e) => {
   card.style.setProperty('--mx', (x * 100) + '%');
   card.style.setProperty('--my', (y * 100) + '%');
 });
+</script>
+<script type="module">
+import * as THREE from '/vendor/three.module.js';
+const canvas = document.getElementById('plate3d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (canvas && typeof WebGLRenderingContext !== 'undefined') {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  camera.position.set(0, 4.6, 6.3);
+  camera.lookAt(0, 0.2, 0);
+
+  scene.add(new THREE.HemisphereLight(0xfff3e0, 0x1a120a, 0.9));
+  const key = new THREE.DirectionalLight(0xffd59a, 2.4);
+  key.position.set(-4, 6, 4); scene.add(key);
+  const glow = new THREE.PointLight(0xe5a93c, 6, 16);
+  glow.position.set(3.5, 2.5, -2.5); scene.add(glow);
+
+  // Real photo as the plate's surface (center-cropped to a square)
+  const tex = new THREE.TextureLoader().load('/images/thali.jpg', () => { dirty = true; });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(1, 0.8); tex.offset.set(0, 0.1);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  const plate = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced2, metalness: 0.92, roughness: 0.22 });
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.3, 128), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.05 }));
+  top.rotation.x = -Math.PI / 2; top.position.y = 0.11; plate.add(top);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.36, 0.09, 24, 128), steel);
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.11; plate.add(rim);
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(2.36, 2.02, 0.22, 128, 1, true), steel);
+  wall.position.y = 0; plate.add(wall);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(2.02, 128), new THREE.MeshStandardMaterial({ color: 0x3a3a3a, metalness: 0.7, roughness: 0.5 }));
+  base.rotation.x = Math.PI / 2; base.position.y = -0.11; plate.add(base);
+  scene.add(plate);
+
+  // Soft contact shadow under the plate
+  const shadowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'); const grd = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(0,0,0,.85)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+  })();
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.2; scene.add(shadow);
+
+  // Steam: soft particles rising from the food
+  const N = 70, pos = new Float32Array(N * 3), seed = Array.from({ length: N }, () => Math.random());
+  const steamGeo = new THREE.BufferGeometry(); steamGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const puff = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,241,214,1)'); grd.addColorStop(0.5, 'rgba(255,241,214,.35)'); grd.addColorStop(1, 'rgba(255,241,214,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  })();
+  const steamMat = new THREE.PointsMaterial({ map: puff, color: 0xfff1d6, size: 0.9, transparent: true, opacity: 0.3, depthWrite: false, sizeAttenuation: true });
+  const steam = new THREE.Points(steamGeo, steamMat); scene.add(steam);
+  const resetParticle = (i, t) => {
+    const s = seed[i];
+    pos[i * 3] = Math.sin(s * 12.9 + t * 0.6) * (0.6 + s * 0.9);
+    pos[i * 3 + 1] = 0.4 + ((t * 0.5 + s * 3) % 2.2);
+    pos[i * 3 + 2] = Math.cos(s * 7.3 + t * 0.5) * (0.5 + s * 0.6);
+  };
+
+  let tx = 0, ty = 0, rx = 0, ry = 0, dirty = true, visible = true, t0 = performance.now();
+  const size = () => {
+    const w = canvas.clientWidth, hgt = canvas.clientHeight;
+    renderer.setSize(w, hgt, false); camera.aspect = w / hgt; camera.updateProjectionMatrix(); dirty = true;
+  };
+  size(); addEventListener('resize', size);
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    tx = ((e.clientX - r.left) / r.width - 0.5) * 0.9;
+    ty = ((e.clientY - r.top) / r.height - 0.5) * 0.5;
+  });
+  canvas.addEventListener('pointerleave', () => { tx = 0; ty = 0; });
+  addEventListener('scroll', () => { dirty = true; }, { passive: true });
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(canvas);
+
+  const frame = (now) => {
+    requestAnimationFrame(frame);
+    if (!visible) return;
+    const t = (now - t0) / 1000;
+    const scroll = window.scrollY * 0.002;
+    const targetY = tx + scroll;
+    rx += (ty - rx) * 0.06; ry += (targetY - ry) * 0.06;
+    if (!reduce) {
+      plate.position.y = Math.sin(t * 1.2) * 0.12;
+      steam.position.copy(plate.position);
+      for (let i = 0; i < N; i++) resetParticle(i, t);
+      steamGeo.attributes.position.needsUpdate = true;
+      steamMat.opacity = 0.25 + Math.sin(t * 1.5) * 0.08;
+      dirty = true;
+    }
+    plate.rotation.set(-0.5 + rx, ry, 0);
+    shadow.position.x = plate.position.x; shadow.position.z = 0;
+    if (dirty) { renderer.render(scene, camera); dirty = false; }
+  };
+  requestAnimationFrame(frame);
+}
 </script>
 </body></html>

@@ -87,3 +87,6 @@ If a provider fails or takes more than 8 seconds, the next one is used. The assi
 1. **Website + backend:** push this repo to GitHub, then Render: New > Blueprint (uses `render.yaml`). Set `STAFF_PIN` and `GEMINI_API_KEY`.
 2. **Android app:** copy the Render HTTPS URL into `pune-pg-canteen-app/capacitor.config.json` (`server.url`), run `npx cap sync android`, then build the signed AAB or APK in Android Studio.
 3. **Install from the website:** set "Android app download link" in Admin > Store settings to your APK or Play Store link.
+
+## 3D hero
+The customer website shows a real 3D plate (three.js, served locally from `public/vendor/`). It uses the thali photo as the surface and turns with the cursor, finger or scroll, with a soft shadow and steam. It is switched off automatically for reduced-motion settings and when the browser has no WebGL.
