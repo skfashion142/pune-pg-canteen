@@ -340,6 +340,17 @@ td input.price-edit{min-height:36px;padding:6px 10px;width:92px;font-size:13px}
   *,*::before,*::after{animation-duration:.001s !important;animation-iteration-count:1 !important;transition-duration:.001s !important;scroll-behavior:auto !important}
 }
 
+
+  /* Scroll story: the dish breaks apart as you scroll (canvas, any resolution) */
+  .story { position: relative; height: 240vh; margin: 0 -8px; }
+  .story-stage { position: sticky; top: 0; height: 100vh; min-height: 520px; overflow: hidden; border-radius: 20px; background: radial-gradient(ellipse at 50% 40%, #1e1812 0%, #0b0a09 70%); }
+  .story-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .story-copy { position: absolute; left: clamp(18px, 5vw, 56px); bottom: clamp(24px, 8vh, 80px); z-index: 2; max-width: 360px; opacity: 0; transform: translateY(16px); transition: opacity .3s, transform .3s; }
+  .story-copy.on { opacity: 1; transform: none; }
+  .story-idx { color: var(--gold); font-size: 13px; font-weight: 600; letter-spacing: .08em; }
+  .story-copy h2 { font: italic 700 clamp(34px, 6vw, 60px) "Playfair Display", Georgia, serif; margin: 6px 0 8px; line-height: 1.02; }
+  .story-copy p { color: #cfc7bb; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .story { height: auto; } .story-stage { position: relative; height: 420px; } }
   .dish-img { width: 100%; height: 150px; object-fit: cover; border-radius: 12px; display: block; margin-bottom: 4px; }
   .hero3d { margin-top: 0; }
   .hero-kicker .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 8px; }
@@ -390,6 +401,14 @@ td input.price-edit{min-height:36px;padding:6px 10px;width:92px;font-size:13px}
   <div class="card busy"><span class="dot"></span><span id="busyText" class="mute">Checking the kitchen…</span></div>
   <div class="card" id="closedNote" hidden style="border-color:rgba(228,87,46,.6);color:var(--red)"></div>
 
+  <section class="story" data-src="/images/dish-thali.webp" data-title="Home-style thali" data-sub="Dal, seasonal sabzi, roti, rice and salad, plated fresh for your room.">
+    <div class="story-stage"><canvas class="story-canvas" aria-hidden="true"></canvas>
+      <div class="story-copy"><span class="story-idx">01</span><h2>Home-style thali</h2><p>Dal, seasonal sabzi, roti, rice and salad, plated fresh for your room.</p></div></div>
+  </section>
+  <section class="story" data-src="/images/dish-pavbhaji.webp" data-title="Pav bhaji" data-sub="Buttery bhaji with toasted pav, a squeeze of lemon and onion.">
+    <div class="story-stage"><canvas class="story-canvas" aria-hidden="true"></canvas>
+      <div class="story-copy"><span class="story-idx">02</span><h2>Pav bhaji</h2><p>Buttery bhaji with toasted pav, a squeeze of lemon and onion.</p></div></div>
+  </section>
   <div class="row" style="margin:24px 0 12px"><h2 style="margin:0">Today's menu</h2>
     <div class="filters"><button class="ghost on" data-f="all">All</button><button class="ghost" data-f="veg">Veg</button><button class="ghost" data-f="nonveg">Non-veg</button></div>
   </div>
@@ -767,6 +786,85 @@ if (canvas && typeof WebGLRenderingContext !== 'undefined') {
   const hide = () => { intro.classList.add('hide'); setTimeout(() => intro.remove(), 700); };
   intro.addEventListener('click', hide);
   setTimeout(hide, 2600);
+})();
+
+// Scroll story engine: thali and pav bhaji break apart and smoke rises as you scroll
+(function () {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SPICES = ['/images/spice-12.webp', '/images/spice-13.webp', '/images/spice-14.webp', '/images/spice-15.webp', '/images/spice-16.webp', '/images/spice-17.webp'];
+  const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+  document.querySelectorAll('.story').forEach(async (sec) => {
+    const cv = sec.querySelector('.story-canvas');
+    const copy = sec.querySelector('.story-copy');
+    const ctx = cv.getContext('2d');
+    const [photo, ...spiceImgs] = await Promise.all([load(sec.dataset.src), ...SPICES.map(load)]);
+    if (!photo) return;
+    const N = 8;
+    const tiles = Array.from({ length: N * N }, (_, i) => ({
+      c: i % N, r: Math.floor(i / N), dx: (Math.random() - 0.5) * 1.2, dy: -0.4 - Math.random() * 0.9, rot: (Math.random() - 0.5) * 2.2
+    }));
+    const spices = spiceImgs.filter(Boolean).map((im, i) => ({ im, x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.6, sc: 0.7 + Math.random() * 0.6, a: Math.random() * 6.28 }));
+    const puffs = Array.from({ length: 24 }, () => ({ x: Math.random(), y: Math.random(), r: 0.12 + Math.random() * 0.22, s: 0.03 + Math.random() * 0.06 }));
+    const sprite = document.createElement('canvas'); sprite.width = sprite.height = 64;
+    { const g = sprite.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(230,220,205,1)'); gr.addColorStop(1, 'rgba(230,220,205,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
+    let lastDraw = 0;
+    let W = 0, H = 0, dpr = 1;
+    const size = () => { const r = cv.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 3); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    size(); addEventListener('resize', size);
+    const progress = () => { const r = sec.getBoundingClientRect(); const span = sec.offsetHeight - innerHeight; return Math.min(1, Math.max(0, -r.top / span)); };
+    let visible = true;
+    new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(sec);
+
+    const draw = (time) => {
+      requestAnimationFrame(draw);
+      if (!visible) return;
+      if (time - lastDraw < 33) return; // cap at ~30fps to keep scrolling smooth
+      lastDraw = time;
+      const p = reduce ? 1 : progress();
+      ctx.clearRect(0, 0, W, H);
+      const S = Math.min(W, H) * 0.62;
+      const cx = W / 2, cy = H * 0.46;
+      const t = time / 1000;
+      // smoke behind everything (rises with time, grows with scroll)
+      const smokeA = Math.min(1, p * 1.6);
+      puffs.forEach((q) => {
+        const y = 1 - ((q.y + t * q.s) % 1);
+        const x = q.x + Math.sin(t * 0.4 + q.x * 10) * 0.03;
+        const rad = q.r * S;
+        ctx.globalAlpha = 0.16 * smokeA;
+        ctx.drawImage(sprite, x * W - rad, y * H - rad, rad * 2, rad * 2);
+        ctx.globalAlpha = 1;
+      });
+      // phase 1: whole plate, phase 2: it breaks apart
+      const e = p < 0.3 ? 0 : ease((p - 0.3) / 0.7);
+      const img = photo, iw = img.naturalWidth, ih = img.naturalHeight, tw = iw / N, th = ih / N;
+      const ds = S / N;
+      if (e === 0) {
+        ctx.save(); ctx.globalAlpha = 0.9 + 0.1 * Math.min(1, p / 0.3);
+        ctx.drawImage(img, cx - S / 2, cy - S / 2, S, S); ctx.restore();
+      } else {
+        tiles.forEach((k) => {
+          const x = cx - S / 2 + k.c * ds + ds / 2, y = cy - S / 2 + k.r * ds + ds / 2;
+          const ox = x + k.dx * W * 0.4 * e, oy = y + k.dy * H * 0.5 * e;
+          ctx.save(); ctx.globalAlpha = Math.max(0, 1 - e * 0.55);
+          ctx.translate(ox, oy); ctx.rotate(k.rot * e);
+          ctx.drawImage(img, k.c * tw, k.r * th, tw, th, -ds / 2, -ds / 2, ds, ds);
+          ctx.restore();
+        });
+        // spices flying outward
+        spices.forEach((s) => {
+          const ang = s.a;
+          const x = cx + Math.cos(ang) * W * 0.34 * e * s.x, y = cy + Math.sin(ang) * H * 0.38 * e * s.y - H * 0.05 * e;
+          const w = S * 0.16 * s.sc;
+          ctx.save(); ctx.globalAlpha = Math.min(1, e * 1.4);
+          ctx.drawImage(s.im, x - w / 2, y - w / 2, w, w); ctx.restore();
+        });
+      }
+      if (copy) copy.classList.toggle('on', p > 0.15);
+    };
+    requestAnimationFrame(draw);
+  });
 })();
 </script>
 </body></html>

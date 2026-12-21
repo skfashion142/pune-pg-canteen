@@ -93,3 +93,6 @@ The customer website shows a real 3D plate (three.js, served locally from `publi
 
 ## Look and feel
 The customer website uses the reference design: an intro curtain, a photo hero with floating spice bubbles, live kitchen status and dish photos on menu cards. The 3D plate is shown below the hero.
+
+## Scroll story (dish breaks apart)
+The thali and pav bhaji sections are pinned while you scroll. The dish photo breaks into tiles, spices fly outward and smoke rises. It is drawn live on a canvas, so it stays sharp on any screen (up to 3x pixel density). For a sharper result, replace `public/images/dish-*.webp` with high-resolution photos (at least 2000 px wide).
