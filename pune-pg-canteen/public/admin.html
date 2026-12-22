@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · Pune PG Canteen</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest-admin.webmanifest"><link rel="icon" href="/icons/icon-192.png"></head>
+<body data-staff="1">
+<header><div><h1>Admin</h1><div class="sub">Orders, sales and menu</div></div><button class="ghost" id="csv">Export CSV</button></header>
+<main>
+  <div class="stats">
+    <div class="card stat"><span class="mute">Today's orders</span><b id="sTotal">0</b></div>
+    <div class="card stat"><span class="mute">Active</span><b id="sActive">0</b></div>
+    <div class="card stat"><span class="mute">Today's sales</span><b id="sSales">₹0</b></div>
+    <div class="card stat"><span class="mute">Average rating</span><b id="sRate">-</b></div>
+  </div>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card"><h2 style="margin-top:0">Top dishes today</h2><div id="top" class="mute">No data yet.</div></div>
+    <div class="card"><h2 style="margin-top:0">Payments today</h2><div id="split" class="mute"></div></div>
+  </div>
+
+  <h2>Store settings</h2>
+  <div class="card">
+    <div class="grid2">
+      <label>Shop status<select id="sShop"><option value="true">Open for orders</option><option value="false">Closed</option></select></label>
+      <label>Payment methods<select id="sPay"><option value="both">Cash and UPI</option><option value="cash">Cash only</option><option value="upi">UPI only</option></select></label>
+      <label>UPI ID<input id="sUpi" placeholder="yourname@bank"></label>
+      <label>Name shown in UPI app<input id="sUpiName" placeholder="Pune PG Canteen"></label>
+      <label>Delivery fee (₹)<input id="sFee" type="number" min="0"></label>
+      <label>Minimum order (₹)<input id="sMin" type="number" min="0"></label>
+      <label>WhatsApp number (with country code)<input id="sWa" inputmode="tel" placeholder="919876500000"></label>
+      <label style="grid-column:1/-1">Android app download link (optional)<input id="sApp" placeholder="https://..."></label>
+      <label style="grid-column:1/-1">Message shown to customers<input id="sBusy" placeholder="e.g. Heavy rush today, expect 20 min extra"></label>
+    </div>
+    <div class="row" style="margin-top:12px"><button id="sSave">Save settings</button><span class="mute" id="sMsg"></span></div>
+  </div>
+
+  <h2>Assistant</h2>
+  <div class="card">
+    <p class="mute" style="margin:0 0 12px">Tell the assistant what to change, in plain English. Try: "set price of paneer roll to 85", "hide samosa", "close the shop", "order 12 is ready", "mark order 12 paid", "sales today", "delivery fee 10". If it cannot do something, it saves the request for your team.</p>
+    <div id="chat" style="max-height:280px;overflow:auto;display:grid;gap:8px;margin-bottom:12px"></div>
+    <div class="row"><input id="aMsg" placeholder="Type a request…" style="flex:1"><button id="aSend">Send</button></div>
+  </div>
+
+  <h2>Requests from the assistant</h2>
+  <div class="card" id="reqs"><span class="mute">No open requests.</span></div>
+
+  <h2>Customer support inbox</h2>
+  <div class="card"><p class="mute" style="margin:0 0 12px">Messages sent from the customer website. Reply here, or open the customer on WhatsApp.</p>
+    <div id="supList"><span class="mute">No support messages yet.</span></div>
+  </div>
+
+  <h2>All orders</h2>
+  <div class="card" style="overflow-x:auto"><table>
+    <thead><tr><th>#</th><th>Time</th><th>Room</th><th>Items</th><th>Total</th><th>Status</th><th>Rating</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+
+  <h2>Menu management</h2>
+  <div class="card">
+    <div class="grid2">
+      <label>Dish name<input id="mName"></label>
+      <label>Price (₹)<input id="mPrice" type="number" min="1"></label>
+      <label>Description<input id="mDesc"></label>
+      <label>Category<input id="mCat" placeholder="Thali, Snacks, Chai"></label>
+      <label>Type<select id="mVeg"><option value="1">Veg</option><option value="0">Non-veg</option></select></label>
+    </div>
+    <button id="mAdd" style="margin-top:10px">Add dish</button>
+    <p class="mute" id="mErr" style="color:var(--red)"></p>
+  </div>
+  <div class="card" style="overflow-x:auto"><table>
+    <thead><tr><th>Dish</th><th>Price</th><th>Availability</th></tr></thead>
+    <tbody id="menuRows"></tbody>
+  </table></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const STATUSES = ['new', 'cooking', 'ready', 'out', 'delivered'];
+let orders = [];
+function render(all) {
+  orders = all || orders;
+  const today = new Date().toDateString();
+  const todays = orders.filter((o) => new Date(o.createdAt).toDateString() === today);
+  const done = todays.filter((o) => o.status === 'delivered');
+  $('#sTotal').textContent = todays.length;
+  $('#sActive').textContent = orders.filter((o) => o.status !== 'delivered').length;
+  $('#sSales').textContent = money(done.reduce((s, o) => s + o.total, 0));
+  const rated = orders.filter((o) => o.rating);
+  $('#sRate').textContent = rated.length ? (rated.reduce((s, o) => s + o.rating, 0) / rated.length).toFixed(1) + ' ★' : '-';
+  const counts = {};
+  todays.forEach((o) => o.items.forEach((i) => { counts[i.name] = (counts[i.name] || 0) + i.qty; }));
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  $('#top').innerHTML = top.length ? top.map(([n, q]) => `<div class="row"><span>${esc(n)}</span><b>${q}</b></div>`).join('') : 'No data yet.';
+  const cod = done.filter((o) => o.pay !== 'UPI').reduce((s, o) => s + o.total, 0);
+  const upi = done.filter((o) => o.pay === 'UPI').reduce((s, o) => s + o.total, 0);
+  $('#split').innerHTML = `<div class="row"><span>Cash collected</span><b>${money(cod)}</b></div><div class="row"><span>Paid by UPI</span><b>${money(upi)}</b></div>`;
+  $('#rows').innerHTML = orders.length ? orders.map((o) => `
+    <tr><td>#${o.id}</td><td>${clock(o.createdAt)}</td>
+      <td>${esc(o.address.room)}<br><span class="mute">${esc(o.address.place)}</span></td>
+      <td>${o.items.map((i) => `${esc(i.name)} × ${i.qty}`).join('<br>')}${o.note ? `<br><span class="mute">Note: ${esc(o.note)}</span>` : ''}</td>
+      <td>${money(o.total)}<br><span class="mute">${o.pay}${o.pay === 'UPI' ? (o.paid ? ' · paid' : ' · <a href="#" data-paid="' + o.id + '">mark paid</a>') : ''}</span></td>
+      <td><select data-st="${o.id}">${STATUSES.map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${LABEL[s]}</option>`).join('')}</select></td>
+      <td>${o.rating ? '★'.repeat(o.rating) : '-'}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">No orders yet.</td></tr>';
+}
+document.addEventListener('change', async (e) => {
+  const id = e.target.dataset.st;
+  if (id) return api('/api/orders/' + id, { method: 'PATCH', body: JSON.stringify({ status: e.target.value }) });
+  const pid = e.target.dataset.price;
+  if (pid) { try { await api('/api/admin/menu/' + pid, { method: 'PATCH', body: JSON.stringify({ price: Number(e.target.value) }) }); } catch (err) { alert(err.message); } }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-av]'); if (!b) return;
+  await api('/api/admin/menu/' + b.dataset.av, { method: 'PATCH', body: JSON.stringify({ available: b.dataset.on === '1' }) });
+  loadMenu();
+});
+async function loadMenu() {
+  const items = await api('/api/admin/menu');
+  $('#menuRows').innerHTML = items.map((d) => `<tr>
+    <td><b>${esc(d.name)}</b><br><span class="mute">${esc(d.cat)} · ${d.veg === false ? 'Non-veg' : 'Veg'}</span></td>
+    <td><input type="number" min="1" value="${d.price}" data-price="${d.id}" style="width:100px"></td>
+    <td><button class="ghost" data-av="${d.id}" data-on="${d.available ? 0 : 1}">${d.available ? 'Available' : 'Hidden'}</button></td></tr>`).join('');
+}
+$('#mAdd').onclick = async () => {
+  $('#mErr').textContent = '';
+  try {
+    await api('/api/admin/menu', { method: 'POST', body: JSON.stringify({ name: $('#mName').value, price: $('#mPrice').value, desc: $('#mDesc').value, cat: $('#mCat').value, veg: $('#mVeg').value === '1' }) });
+    ['mName', 'mPrice', 'mDesc', 'mCat'].forEach((i) => { $('#' + i).value = ''; });
+    loadMenu();
+  } catch (err) { $('#mErr').textContent = err.message; }
+};
+$('#csv').onclick = async () => {
+  const r = await fetch('/api/export.csv', { headers: { Authorization: 'Bearer ' + localStorage.getItem('canteen_token') } });
+  const url = URL.createObjectURL(await r.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'orders.csv' });
+  a.click(); URL.revokeObjectURL(url);
+};
+async function loadSettings() {
+  const s = await api('/api/admin/settings');
+  $('#sShop').value = String(s.shopOpen);
+  $('#sPay').value = s.cashEnabled && s.upiEnabled ? 'both' : s.cashEnabled ? 'cash' : 'upi';
+  $('#sUpi').value = s.upiId; $('#sUpiName').value = s.upiName; $('#sFee').value = s.deliveryFee; $('#sMin').value = s.minOrder; $('#sBusy').value = s.busyMessage; $('#sWa').value = s.whatsappNumber || ''; $('#sApp').value = s.androidAppUrl || '';
+}
+$('#sSave').onclick = async () => {
+  const pay = $('#sPay').value;
+  const body = { shopOpen: $('#sShop').value === 'true', cashEnabled: pay !== 'upi', upiEnabled: pay !== 'cash', upiId: $('#sUpi').value.trim(), upiName: $('#sUpiName').value.trim() || 'Pune PG Canteen', deliveryFee: Number($('#sFee').value || 0), minOrder: Number($('#sMin').value || 0), busyMessage: $('#sBusy').value.trim(), whatsappNumber: $('#sWa').value.replace(/\D/g, ''), androidAppUrl: $('#sApp').value.trim() };
+  try { await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(body) }); $('#sMsg').textContent = 'Saved'; setTimeout(() => { $('#sMsg').textContent = ''; }, 2000); }
+  catch (e) { $('#sMsg').textContent = e.message; }
+};
+function bubble(who, text) {
+  $('#chat').insertAdjacentHTML('beforeend', `<div class="card" style="margin:0;padding:10px 14px;${who === 'you' ? 'border-color:var(--gold)' : ''}"><div class="mute" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em">${who === 'you' ? 'You' : 'Assistant'}</div><div>${esc(text)}</div></div>`);
+  $('#chat').scrollTop = 1e6;
+}
+async function send() {
+  const msg = $('#aMsg').value.trim(); if (!msg) return;
+  bubble('you', msg); $('#aMsg').value = '';
+  try {
+    const r = await api('/api/assistant', { method: 'POST', body: JSON.stringify({ message: msg }) });
+    bubble('bot', r.reply); loadRequests(); loadSettings(); loadMenu();
+  } catch (e) { bubble('bot', e.message); }
+}
+$('#aSend').onclick = send;
+$('#aMsg').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+async function loadRequests() {
+  const list = (await api('/api/admin/requests')).filter((r) => !r.done);
+  $('#reqs').innerHTML = list.length ? list.map((r) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(r.text)} <span class="mute">· ${clock(r.at)}</span></span><button class="ghost" data-done="${r.id}">Mark done</button></div>`).join('') : '<span class="mute">No open requests.</span>';
+}
+document.addEventListener('click', async (e) => {
+  const id = e.target.dataset.done; if (!id) return;
+  await api('/api/admin/requests/' + id, { method: 'PATCH', body: '{}' }); loadRequests();
+});
+document.addEventListener('click', async (e) => {
+  const id = e.target.dataset.paid; if (!id) return; e.preventDefault();
+  await api('/api/orders/' + id, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+});
+loadSettings(); loadRequests();
+loadMenu();
+live((all) => render(all));
+
+async function loadSupport() {
+  const list = await api('/api/admin/support');
+  $('#supList').innerHTML = list.length ? list.map((t) => `<div class="card" style="margin:0 0 12px">
+    <div class="row"><b>#${t.id} · ${esc(t.name || 'Customer')} · ${esc(t.phone)}</b><span class="badge ${t.status === 'open' ? 'new' : t.status === 'answered' ? 'ready' : 'delivered'}">${esc(t.status)}</span></div>
+    <div class="thread" style="margin:12px 0">${t.messages.map((m) => `<div class="msg ${m.from === 'team' ? 'team' : 'customer'}"><span class="mute" style="font-size:11px">${m.from === 'team' ? 'Team' : 'Customer'} · ${clock(m.at)}</span><div>${esc(m.text)}</div></div>`).join('')}</div>
+    <div class="row"><input data-reply="${t.id}" placeholder="Type a reply" style="flex:1"><button data-send="${t.id}">Reply</button>
+      <a class="upi-btn" style="background:transparent;color:var(--ivory);border:1px solid var(--line)" target="_blank" rel="noopener" href="${waUrl('91' + t.phone, 'Hi' + (t.name ? ' ' + t.name : '') + ', this is Pune PG Canteen support about your message.')}">WhatsApp</a>
+      <button class="ghost" data-close="${t.id}">${t.status === 'closed' ? 'Reopen' : 'Close'}</button></div></div>`).join('') : '<span class="mute">No support messages yet.</span>';
+}
+document.addEventListener('click', async (e) => {
+  const sid = e.target.dataset.send, cid = e.target.dataset.close;
+  if (sid) {
+    const input = document.querySelector('[data-reply="' + sid + '"]');
+    if (!input.value.trim()) return;
+    await api('/api/admin/support/' + sid + '/reply', { method: 'POST', body: JSON.stringify({ text: input.value.trim() }) });
+    loadSupport();
+  }
+  if (cid) {
+    const t = (await api('/api/admin/support')).find((x) => String(x.id) === cid);
+    await api('/api/admin/support/' + cid, { method: 'PATCH', body: JSON.stringify({ status: t.status === 'closed' ? 'open' : 'closed' }) });
+    loadSupport();
+  }
+});
+loadSupport(); setInterval(loadSupport, 10000);
+
+</script>
+<script>
+(async () => {
+  if (!token()) return;
+  const pa = 'kartikayabhalla@sbi';
+  const c = document.createElement('div'); c.className = 'card';
+  c.innerHTML = `<h2>Shop name</h2><p class="mute">Naam locked hai. Badalne ke liye <b>${pa}</b> (Kartikaya Shankar Bhalla) par payment karein, phir unlock code yahan dalein.</p>
+  <a class="upi-btn" href="upi://pay?pa=${pa}&pn=Kartikaya%20Shankar%20Bhalla&cu=INR&tn=Name%20change">UPI se pay karein</a>
+  <label>Naya naam<input id="nName" maxlength="40"></label><label>Unlock code<input id="nCode" type="password"></label>
+  <button id="nSave">Naam badlein</button><p id="nMsg" class="mute"></p>`;
+  document.querySelector('main').append(c);
+  const q = (i) => c.querySelector(i);
+  q('#nName').value = (await api('/api/admin/settings')).shopName;
+  q('#nSave').onclick = async () => {
+    try { await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ shopName: q('#nName').value.trim(), ownerCode: q('#nCode').value }) }); q('#nMsg').textContent = 'Naam save ho gaya'; q('#nCode').value = ''; }
+    catch (e) { q('#nMsg').textContent = e.message; }
+  };
+})();
+</script>
+<script>
+(async () => {
+  if (!token()) return;
+  const s = await api('/api/admin/settings'), c = document.createElement('div'); c.className = 'card';
+  const F = [['offerPct','Sabke liye discount %'],['regularAfter','Regular kitne delivered order ke baad'],['regularPct','Regular extra %'],['bigMin','Bada order kitne ₹ se'],['bigPct','Bada order extra %']];
+  c.innerHTML = '<h2>Offers</h2>' + F.map(([k,l]) => `<label>${l}<input type="number" min="0" id="o_${k}" value="${+s[k]}"></label>`).join('') +
+    `<button id="oSave">Offers save karein</button><h2>VIP (30 din free delivery)</h2><label>Mobile<input id="vPhone" maxlength="10"></label><label>Hostel/building<input id="vPlace"></label><label>Room<input id="vRoom"></label><button id="vAdd">VIP banayein</button><p id="oMsg" class="mute"></p><div id="vList" class="mute"></div>`;
+  document.querySelector('main').append(c);
+  const q = (i) => c.querySelector(i), say = (t) => { q('#oMsg').textContent = t; };
+  const list = (v) => { q('#vList').innerHTML = v.map((x) => `<div>${esc(x.phone)} · ${esc(x.place)} ${esc(x.room)} · ${new Date(x.until).toLocaleDateString('en-IN')} tak</div>`).join(''); };
+  q('#oSave').onclick = () => api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify(Object.fromEntries(F.map(([k]) => [k, q('#o_' + k).value]))) }).then(() => say('Saved'), (e) => say(e.message));
+  q('#vAdd').onclick = () => api('/api/admin/vip', { method: 'POST', body: JSON.stringify({ phone: q('#vPhone').value, place: q('#vPlace').value, room: q('#vRoom').value }) }).then((v) => { list(v); say('VIP ban gaya'); }, (e) => say(e.message));
+  list(await api('/api/admin/vip'));
+})();
+</script>
+<script>
+(async () => {
+  if (!token()) return;
+  const c = document.createElement('div'); c.className = 'card';
+  c.innerHTML = `<h2>AI offer</h2><label>Max total discount % (0 = AI offer band)<input type="number" id="pMax"></label><button id="pSetMax">Limit save</button>
+  <button id="pAi">✨ AI se offer banwayein</button><label>Title<input id="pTitle"></label><label>Discount %<input type="number" id="pPct"></label><label>Minimum order ₹<input type="number" id="pMin"></label><label>Kitne din<input type="number" id="pDays" value="1"></label>
+  <button id="pGo">Offer live karein</button> <button id="pStop" class="ghost">Offer band</button><p id="pMsg" class="mute"></p>`;
+  document.querySelector('main').append(c);
+  const q = (i) => c.querySelector(i), say = (t) => { q('#pMsg').textContent = t; };
+  const call = (method, body) => api('/api/admin/promo', { method, body: body && JSON.stringify(body) });
+  const run = (sel, fn) => { q(sel).onclick = () => fn().catch((e) => say(e.message)); };
+  q('#pMax').value = (await api('/api/admin/settings')).maxPct;
+  run('#pSetMax', async () => { await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ maxPct: q('#pMax').value }) }); say('Limit save ho gayi'); });
+  run('#pAi', async () => { say('AI soch raha hai…'); const o = await call('POST'); q('#pTitle').value = o.title; q('#pPct').value = o.pct; q('#pMin').value = o.min; q('#pDays').value = o.days; say(o.by + ' ka sujhav. Check karke live karein.'); });
+  run('#pGo', async () => { await call('PUT', { title: q('#pTitle').value, pct: q('#pPct').value, min: q('#pMin').value, days: q('#pDays').value }); say('Offer live hai'); });
+  run('#pStop', async () => { await call('DELETE'); say('Offer band'); });
+})();
+</script>
+<script>
+(async () => {
+  if (!token()) return;
+  const c = document.createElement('div'); c.className = 'card';
+  c.innerHTML = `<h2>Aaj ki AI report</h2><p id="rData"></p><p id="rText" style="white-space:pre-line"></p><button id="rGo">Report refresh</button>
+  <label>AI customer care<select id="rCare"><option value="true">On</option><option value="false">Off</option></select></label>`;
+  document.querySelector('main').prepend(c);
+  const q = (i) => c.querySelector(i);
+  const load = async () => {
+    const { data: d, text } = await api('/api/admin/report');
+    q('#rData').textContent = `Orders: ${d.orders} | Delivered sales: ₹${d.sales} | Pending: ${d.pending} | UPI baaki: ${d.unpaidUpi} | Khule chat: ${d.openChats} | Top: ${d.top.map((t) => t.join(' x')).join(', ') || '-'}`;
+    q('#rText').textContent = text || 'AI key nahi hai ya AI band hai. Upar ke numbers asli data se hain.';
+  };
+  q('#rGo').onclick = load;
+  q('#rCare').value = String((await api('/api/admin/settings')).aiCare);
+  q('#rCare').onchange = () => api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ aiCare: q('#rCare').value }) });
+  load();
+})();
+</script>
+</body></html>

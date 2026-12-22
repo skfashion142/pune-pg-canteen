@@ -1,0 +1,17 @@
+{
+  "appId": "com.canteen.app",
+  "appName": "Pune PG Canteen",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": [
+      "*.onrender.com"
+    ],
+    "errorPath": "index.html"
+  },
+  "android": {
+    "backgroundColor": "#0a0a0a",
+    "appendUserAgent": "CanteenApp"
+  }
+}

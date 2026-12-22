@@ -4,15 +4,21 @@ services:
     name: pune-pg-canteen
     runtime: node
     plan: free
+    rootDir: pune-pg-canteen
+    autoDeploy: false
     buildCommand: echo "No build step needed"
     startCommand: node server.js
     healthCheckPath: /api/settings
     envVars:
       - key: STAFF_PIN
         sync: false
+      - key: OWNER_CODE
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: AI_KEYLESS
-        value: "1"
+        value: "0"

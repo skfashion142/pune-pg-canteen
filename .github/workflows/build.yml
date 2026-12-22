@@ -1,0 +1,60 @@
+name: Deploy website and build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: for f in pune-pg-canteen/*.js pune-pg-canteen/public/app.js pune-pg-canteen/public/sw.js; do node --check "$f"; done
+  website:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::warning::RENDER_DEPLOY_HOOK secret nahi hai, website deploy skip"; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+  apk:
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+    defaults:
+      run:
+        working-directory: pune-pg-canteen-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Website link APK me daalo
+        run: |
+          node -e '
+          const fs = require("fs");
+          const u = new URL(process.env.SITE_URL || "");
+          if (u.protocol !== "https:") throw new Error("SITE_URL https:// se shuru hona chahiye");
+          const f = "www/index.html";
+          fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/const SITE = .*;/, "const SITE = " + JSON.stringify(u.origin) + ";"));
+          const c = JSON.parse(fs.readFileSync("capacitor.config.json"));
+          c.server.allowNavigation = [u.hostname];
+          fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));
+          '
+      - run: npm ci
+      - run: npx cap sync android
+      - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        working-directory: pune-pg-canteen-app/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canteen-apk
+          path: pune-pg-canteen-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

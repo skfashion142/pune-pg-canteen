@@ -1,9 +1,8 @@
-# Runtime data (orders, menu, support): never commit
-data.json
-# Secrets: never commit
-.env
-.env.*
-!.env.example
 node_modules/
-.DS_Store
-*.log
+data.json
+.env
+*.keystore
+*.jks
+build/
+.gradle/
+local.properties

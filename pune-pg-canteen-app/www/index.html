@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Canteen</title>
+<style>html,body{margin:0;height:100%;background:#0b0a09;color:#f5f0e8;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}h1{color:#e5a93c;margin:0 0 16px}p{color:#9b9488;padding:0 24px}.s{width:36px;height:36px;margin:auto;border:4px solid #2b2723;border-top-color:#e5a93c;border-radius:50%;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}</style></head>
+<body><div><h1>Pune PG Canteen</h1><div class="s"></div><p id="m">Menu load ho raha hai…</p></div>
+<script>
+// Yahan apni live website ka link likho (sirf yahi ek jagah)
+const SITE = 'https://YOUR-LIVE-SITE-URL';
+const m = document.getElementById('m');
+let n = 0;
+async function ping() {
+  if (SITE.includes('YOUR-LIVE')) { m.textContent = 'App setup adhoora hai: website link nahi dala gaya.'; return; }
+  try {
+    const c = new AbortController(); setTimeout(() => c.abort(), 8000);
+    const r = await fetch(SITE + '/api/health', { cache: 'no-store', signal: c.signal });
+    if ((await r.json()).ok) return location.replace(SITE + '/');
+  } catch (e) {}
+  m.textContent = ++n < 8 ? 'Kitchen jaag rahi hai, thoda rukiye…' : 'Connect nahi ho pa raha. Internet check karein.';
+  setTimeout(ping, 3000);
+}
+ping();
+</script></body></html>
