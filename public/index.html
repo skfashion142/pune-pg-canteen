@@ -351,6 +351,25 @@ td input.price-edit{min-height:36px;padding:6px 10px;width:92px;font-size:13px}
   .story-copy h2 { font: italic 700 clamp(34px, 6vw, 60px) "Playfair Display", Georgia, serif; margin: 6px 0 8px; line-height: 1.02; }
   .story-copy p { color: #cfc7bb; margin: 0; }
   @media (prefers-reduced-motion: reduce) { .story { height: auto; } .story-stage { position: relative; height: 420px; } }
+
+  /* Video dish sections: footage scrubs with scroll; smooth, gentle zoom */
+  .vdish { position: relative; height: 230vh; margin: 0 -4px; }
+  .vdish-stage { position: sticky; top: 0; height: 100vh; min-height: 560px; overflow: hidden; border-radius: 22px; background: #0b0a09; isolation: isolate; }
+  .vdish-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .vdish-stage::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(10,10,10,.05) 30%, rgba(10,10,10,.82) 100%); }
+  .vdish-title { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; font: italic 900 clamp(90px, 19vw, 260px)/0.85 "Playfair Display", Georgia, serif; color: var(--gold); opacity: .15; mix-blend-mode: overlay; pointer-events: none; white-space: nowrap; will-change: transform, opacity; }
+  .vdish-copy { position: absolute; left: clamp(18px, 5vw, 56px); right: clamp(18px, 5vw, 56px); bottom: clamp(24px, 8vh, 72px); z-index: 2; max-width: 460px; will-change: transform, opacity; }
+  .vdish-idx { color: var(--gold); font-size: 13px; letter-spacing: .08em; font-weight: 600; }
+  .vdish-copy h2 { font: italic 700 clamp(36px, 6vw, 62px) "Playfair Display", Georgia, serif; margin: 8px 0 10px; line-height: 1.02; }
+  .vdish-copy p { color: #d5cdc0; margin: 0; }
+  .vdish-row { display: flex; align-items: center; gap: 14px; margin-top: 16px; flex-wrap: wrap; }
+  .vdish-price { color: var(--gold); font-weight: 700; font-size: 20px; }
+  .vdish-row button { min-height: 46px; padding: 10px 22px; border-radius: 999px; }
+  .smoke { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; opacity: .16; mix-blend-mode: screen; }
+  .smoke img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: smokeDrift 9s ease-in-out infinite alternate; }
+  .smoke img + img { animation-duration: 12s; animation-direction: alternate-reverse; }
+  @keyframes smokeDrift { from { transform: translate3d(-3%, 3%, 0) scale(1.1); } to { transform: translate3d(3%, -4%, 0) scale(1.22); } }
+  @media (prefers-reduced-motion: reduce) { .vdish { height: auto; } .vdish-stage { position: relative; height: 460px; } .smoke { display: none; } }
   .dish-img { width: 100%; height: 150px; object-fit: cover; border-radius: 12px; display: block; margin-bottom: 4px; }
   .hero3d { margin-top: 0; }
   .hero-kicker .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 8px; }
@@ -401,14 +420,7 @@ td input.price-edit{min-height:36px;padding:6px 10px;width:92px;font-size:13px}
   <div class="card busy"><span class="dot"></span><span id="busyText" class="mute">Checking the kitchen…</span></div>
   <div class="card" id="closedNote" hidden style="border-color:rgba(228,87,46,.6);color:var(--red)"></div>
 
-  <section class="story" data-src="/images/dish-thali.webp" data-title="Home-style thali" data-sub="Dal, seasonal sabzi, roti, rice and salad, plated fresh for your room.">
-    <div class="story-stage"><canvas class="story-canvas" aria-hidden="true"></canvas>
-      <div class="story-copy"><span class="story-idx">01</span><h2>Home-style thali</h2><p>Dal, seasonal sabzi, roti, rice and salad, plated fresh for your room.</p></div></div>
-  </section>
-  <section class="story" data-src="/images/dish-pavbhaji.webp" data-title="Pav bhaji" data-sub="Buttery bhaji with toasted pav, a squeeze of lemon and onion.">
-    <div class="story-stage"><canvas class="story-canvas" aria-hidden="true"></canvas>
-      <div class="story-copy"><span class="story-idx">02</span><h2>Pav bhaji</h2><p>Buttery bhaji with toasted pav, a squeeze of lemon and onion.</p></div></div>
-  </section>
+  <div id="videoStory"></div>
   <div class="row" style="margin:24px 0 12px"><h2 style="margin:0">Today's menu</h2>
     <div class="filters"><button class="ghost on" data-f="all">All</button><button class="ghost" data-f="veg">Veg</button><button class="ghost" data-f="nonveg">Non-veg</button></div>
   </div>
@@ -788,82 +800,112 @@ if (canvas && typeof WebGLRenderingContext !== 'undefined') {
   setTimeout(hide, 2600);
 })();
 
-// Scroll story engine: thali and pav bhaji break apart and smoke rises as you scroll
-(function () {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SPICES = ['/images/spice-12.webp', '/images/spice-13.webp', '/images/spice-14.webp', '/images/spice-15.webp', '/images/spice-16.webp', '/images/spice-17.webp'];
-  const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
-  const ease = (t) => 1 - Math.pow(1 - t, 3);
-  document.querySelectorAll('.story').forEach(async (sec) => {
-    const cv = sec.querySelector('.story-canvas');
-    const copy = sec.querySelector('.story-copy');
-    const ctx = cv.getContext('2d');
-    const [photo, ...spiceImgs] = await Promise.all([load(sec.dataset.src), ...SPICES.map(load)]);
-    if (!photo) return;
-    const N = 8;
-    const tiles = Array.from({ length: N * N }, (_, i) => ({
-      c: i % N, r: Math.floor(i / N), dx: (Math.random() - 0.5) * 1.2, dy: -0.4 - Math.random() * 0.9, rot: (Math.random() - 0.5) * 2.2
-    }));
-    const spices = spiceImgs.filter(Boolean).map((im, i) => ({ im, x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.6, sc: 0.7 + Math.random() * 0.6, a: Math.random() * 6.28 }));
-    const puffs = Array.from({ length: 24 }, () => ({ x: Math.random(), y: Math.random(), r: 0.12 + Math.random() * 0.22, s: 0.03 + Math.random() * 0.06 }));
-    const sprite = document.createElement('canvas'); sprite.width = sprite.height = 64;
-    { const g = sprite.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(230,220,205,1)'); gr.addColorStop(1, 'rgba(230,220,205,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
-    let lastDraw = 0;
-    let W = 0, H = 0, dpr = 1;
-    const size = () => { const r = cv.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 3); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
-    size(); addEventListener('resize', size);
-    const progress = () => { const r = sec.getBoundingClientRect(); const span = sec.offsetHeight - innerHeight; return Math.min(1, Math.max(0, -r.top / span)); };
-    let visible = true;
-    new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(sec);
 
-    const draw = (time) => {
-      requestAnimationFrame(draw);
-      if (!visible) return;
-      if (time - lastDraw < 33) return; // cap at ~30fps to keep scrolling smooth
-      lastDraw = time;
-      const p = reduce ? 1 : progress();
-      ctx.clearRect(0, 0, W, H);
-      const S = Math.min(W, H) * 0.62;
-      const cx = W / 2, cy = H * 0.46;
-      const t = time / 1000;
-      // smoke behind everything (rises with time, grows with scroll)
-      const smokeA = Math.min(1, p * 1.6);
-      puffs.forEach((q) => {
-        const y = 1 - ((q.y + t * q.s) % 1);
-        const x = q.x + Math.sin(t * 0.4 + q.x * 10) * 0.03;
-        const rad = q.r * S;
-        ctx.globalAlpha = 0.16 * smokeA;
-        ctx.drawImage(sprite, x * W - rad, y * H - rad, rad * 2, rad * 2);
-        ctx.globalAlpha = 1;
-      });
-      // phase 1: whole plate, phase 2: it breaks apart
-      const e = p < 0.3 ? 0 : ease((p - 0.3) / 0.7);
-      const img = photo, iw = img.naturalWidth, ih = img.naturalHeight, tw = iw / N, th = ih / N;
-      const ds = S / N;
-      if (e === 0) {
-        ctx.save(); ctx.globalAlpha = 0.9 + 0.1 * Math.min(1, p / 0.3);
-        ctx.drawImage(img, cx - S / 2, cy - S / 2, S, S); ctx.restore();
-      } else {
-        tiles.forEach((k) => {
-          const x = cx - S / 2 + k.c * ds + ds / 2, y = cy - S / 2 + k.r * ds + ds / 2;
-          const ox = x + k.dx * W * 0.4 * e, oy = y + k.dy * H * 0.5 * e;
-          ctx.save(); ctx.globalAlpha = Math.max(0, 1 - e * 0.55);
-          ctx.translate(ox, oy); ctx.rotate(k.rot * e);
-          ctx.drawImage(img, k.c * tw, k.r * th, tw, th, -ds / 2, -ds / 2, ds, ds);
-          ctx.restore();
-        });
-        // spices flying outward
-        spices.forEach((s) => {
-          const ang = s.a;
-          const x = cx + Math.cos(ang) * W * 0.34 * e * s.x, y = cy + Math.sin(ang) * H * 0.38 * e * s.y - H * 0.05 * e;
-          const w = S * 0.16 * s.sc;
-          ctx.save(); ctx.globalAlpha = Math.min(1, e * 1.4);
-          ctx.drawImage(s.im, x - w / 2, y - w / 2, w, w); ctx.restore();
-        });
+
+// Video dish sections: scroll scrubs the footage, slow smooth zoom, Order adds to cart
+(function () {
+  const DISHES = [
+    { big: 'Thali', tag: 'Ghar jaisa khana', name: 'Home-style Thali', menu: 'Home-style thali', video: 'thali', desc: 'Soft phulkas, dal tadka, seasonal sabzi, jeera rice, salad and pickle, cooked fresh every afternoon, just like home.' },
+    { big: 'Paneer', tag: 'Straight off the tawa', name: 'Paneer Roll', menu: 'Paneer roll', video: 'paneer', desc: 'Smoky tandoori paneer, crunchy onions and mint chutney wrapped in a hot, flaky paratha.' },
+    { big: 'Pav', tag: 'Butter on butter', name: 'Pav Bhaji', menu: 'Pav bhaji', video: 'pav', desc: 'Spicy mashed bhaji slow-cooked on the tawa, topped with butter and served with toasted pav, onion and lemon.' },
+    { big: 'Chai', tag: 'Kadak. Garam.', name: 'Masala Chai', menu: 'Masala chai', video: 'chai', desc: 'Strong tea boiled with ginger, cardamom and our own masala, poured steaming hot, all day.' }
+  ];
+  const mount = document.getElementById('videoStory');
+  if (!mount) return;
+  const mobile = matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches;
+
+  mount.innerHTML = DISHES.map((d, i) => `
+    <section class="vdish" data-menu="${d.menu}">
+      <div class="vdish-stage">
+        <video class="vdish-video" muted playsinline loop preload="none" poster="/videos/${d.video}${mobile ? '-mobile' : ''}.jpg" aria-label="${d.name} video"></video>
+        <div class="vdish-title" aria-hidden="true">${d.big}</div>
+        <div class="vdish-copy">
+          <span class="vdish-idx">${String(i + 1).padStart(2, '0')} · ${d.tag}</span>
+          <h2>${d.name}</h2>
+          <p>${d.desc}</p>
+          <div class="vdish-row"><span class="vdish-price" data-price-of="${d.menu}">₹--</span><button data-add-name="${d.menu}">Order</button></div>
+        </div>
+      </div>
+    </section>`).join('');
+
+  // Smoke drifting over everything (two stills, moved with CSS)
+  const base = '/videos/smoke' + (mobile ? '-mobile' : '');
+  const smoke = document.createElement('div');
+  smoke.className = 'smoke'; smoke.setAttribute('aria-hidden', 'true');
+  smoke.innerHTML = `<img src="${base}-still-1.jpg" alt=""><img src="${base}-still-2.jpg" alt="">`;
+  document.body.appendChild(smoke);
+
+  const ease = (t) => t * t * (3 - 2 * t);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const items = [...mount.querySelectorAll('.vdish')].map((sec) => {
+    const v = sec.querySelector('video');
+    const title = sec.querySelector('.vdish-title');
+    const copy = sec.querySelector('.vdish-copy');
+    const src = '/videos/' + DISHES.find((d) => d.menu === sec.dataset.menu).video + (mobile ? '-mobile' : '') + '.mp4';
+    const it = { sec, v, title, copy, src, loaded: false, near: false, visible: false, cur: 0, last: 0, scrubbing: false, moved: 0 };
+    const nearIO = new IntersectionObserver((es) => {
+      it.near = es[0].isIntersecting;
+      if (it.near && !it.loaded) { it.loaded = true; v.src = src; v.load(); }
+    }, { rootMargin: '120% 0px' });
+    const visIO = new IntersectionObserver((es) => {
+      it.visible = es[0].isIntersecting;
+      if (it.visible) { if (!reduce) v.play().catch(() => {}); } else v.pause();
+    }, { threshold: 0 });
+    nearIO.observe(sec); visIO.observe(sec);
+    return it;
+  });
+
+  const progress = (sec) => {
+    const r = sec.getBoundingClientRect();
+    const span = sec.offsetHeight - innerHeight;
+    return clamp(-r.top / span, 0, 1);
+  };
+
+  const tick = (now) => {
+    requestAnimationFrame(tick);
+    items.forEach((it) => {
+      if (!it.visible) return;
+      const target = progress(it.sec);
+      // smooth follow: the visible motion trails the finger/wheel gently
+      it.cur += (target - it.cur) * (reduce ? 1 : 0.12);
+      const p = it.cur;
+
+      // gentle zoom (was 0.85 -> 1.12, now 0.95 -> 1.04) and a soft fade
+      const z = 0.95 + 0.09 * ease(p);
+      it.title.style.transform = `translate3d(0, ${(4 - 7 * p).toFixed(2)}%, 0) scale(${z.toFixed(4)})`;
+      it.title.style.opacity = (0.15 + 0.3 * p).toFixed(3);
+      const reveal = ease(clamp((p - 0.18) / 0.22, 0, 1));
+      it.copy.style.opacity = reveal.toFixed(3);
+      it.copy.style.transform = `translate3d(0, ${((1 - reveal) * 36).toFixed(1)}px, 0)`;
+
+      // scrub the footage with scroll (mouse / trackpad); touch screens just play
+      if (!touch && it.v.readyState >= 1 && Number.isFinite(it.v.duration)) {
+        if (Math.abs(p - it.last) > 0.0004) {
+          it.last = p; it.scrubbing = true; it.moved = now;
+          it.v.pause();
+          const t = clamp(p, 0, 1) * (it.v.duration - 0.05);
+          if (!it.v.seeking && Math.abs(it.v.currentTime - t) > 0.03) it.v.currentTime = t;
+        } else if (it.scrubbing && now - it.moved > 180) {
+          it.scrubbing = false;
+          it.v.play().catch(() => {});
+        }
       }
-      if (copy) copy.classList.toggle('on', p > 0.15);
-    };
-    requestAnimationFrame(draw);
+    });
+  };
+  requestAnimationFrame(tick);
+
+  // Order buttons: add the matching menu dish to the cart
+  document.addEventListener('click', (e) => {
+    const name = e.target.dataset.addName; if (!name || typeof menu === 'undefined') return;
+    const item = menu.find((d) => d.name === name); if (!item) return;
+    cart[item.id] = (cart[item.id] || 0) + 1;
+    renderMenu(); renderCart();
+    e.target.textContent = 'Added'; setTimeout(() => { e.target.textContent = 'Order'; }, 1200);
+  });
+  api('/api/menu').then((list) => {
+    list.forEach((d) => document.querySelectorAll(`[data-price-of="${d.name}"]`).forEach((el) => { el.textContent = '₹' + d.price; }));
   });
 })();
 </script>

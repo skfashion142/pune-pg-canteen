@@ -96,3 +96,6 @@ The customer website uses the reference design: an intro curtain, a photo hero w
 
 ## Scroll story (dish breaks apart)
 The thali and pav bhaji sections are pinned while you scroll. The dish photo breaks into tiles, spices fly outward and smoke rises. It is drawn live on a canvas, so it stays sharp on any screen (up to 3x pixel density). For a sharper result, replace `public/images/dish-*.webp` with high-resolution photos (at least 2000 px wide).
+
+## Video dish sections (scroll story)
+Each dish (Thali, Paneer Roll, Pav Bhaji, Masala Chai) has a pinned section. The footage in `public/videos/` (desktop `name.mp4`, phone `name-mobile.mp4`) plays while the section is on screen, and scrolling scrubs it forwards and backwards with smooth easing. Smoke drifts over the whole page. Order buttons add the dish to the cart. To change footage, replace the files in `public/videos/` keeping the same names.
