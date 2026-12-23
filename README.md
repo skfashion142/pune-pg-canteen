@@ -15,3 +15,4 @@ Agli baar: git add . && git commit -m "update" && git push
 - Ek workflow: check, Render deploy, APK build. render.yaml root me. Unused videos hataye.
 - Original design wapas: intro, hero, 3D thali aur videos (Menu tab par).
 - Samosa ka video-story section (photo se bana zoom video). Server crash guard.
+- Workflow ab 4 APK banata hai: customer, admin, kitchen, delivery (Artifacts me alag-alag).

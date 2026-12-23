@@ -26,8 +26,19 @@ jobs:
   apk:
     needs: check
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: customer, name: 'PG Canteen', path: '/', suffix: '' }
+          - { app: admin, name: 'Canteen Admin', path: '/admin', suffix: '.admin' }
+          - { app: kitchen, name: 'Canteen Kitchen', path: '/kitchen', suffix: '.kitchen' }
+          - { app: delivery, name: 'Canteen Delivery', path: '/delivery', suffix: '.delivery' }
     env:
       SITE_URL: ${{ vars.SITE_URL }}
+      APP_NAME: ${{ matrix.name }}
+      APP_PATH: ${{ matrix.path }}
+      APP_SUFFIX: ${{ matrix.suffix }}
     defaults:
       run:
         working-directory: pune-pg-canteen-app
@@ -49,12 +60,22 @@ jobs:
           c.server.allowNavigation = [u.hostname];
           fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));
           '
+      - name: Har app ka naam, ID aur page set karo
+        run: |
+          node -e '
+          const fs = require("fs"), e = process.env;
+          const edit = (f, re, to) => { const s = fs.readFileSync(f, "utf8"); if (!re.test(s)) throw new Error("nahi mila: " + f); fs.writeFileSync(f, s.replace(re, to)); };
+          edit("www/index.html", /location\.replace\([^)]*\)/, "location.replace(SITE + " + JSON.stringify(e.APP_PATH) + ")");
+          edit("android/app/build.gradle", /applicationId\s+"([^"]+)"/, (m, id) => "applicationId \"" + id + e.APP_SUFFIX + "\"");
+          const x = "android/app/src/main/res/values/strings.xml";
+          for (const k of ["app_name", "title_activity_main"]) edit(x, new RegExp("(name=\"" + k + "\">)[^<]*"), "$1" + e.APP_NAME);
+          '
       - run: npm ci
       - run: npx cap sync android
       - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
         working-directory: pune-pg-canteen-app/android
       - uses: actions/upload-artifact@v4
         with:
-          name: canteen-apk
+          name: ${{ matrix.app }}-apk
           path: pune-pg-canteen-app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
