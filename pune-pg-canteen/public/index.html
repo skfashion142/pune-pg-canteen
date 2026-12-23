@@ -389,6 +389,11 @@ td input.price-edit{min-height:36px;padding:6px 10px;width:92px;font-size:13px}
 </style>
 </head>
 <body>
+<div id="intro" title="Tap to enter">
+  <svg class="ilogo" width="84" height="84" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0b0a09" stroke="#e5a93c" stroke-opacity=".35"/><circle cx="32" cy="32" r="21" fill="#e5a93c"/><circle cx="32" cy="32" r="16" fill="#16140f"/><text x="32" y="39" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-weight="700" font-size="17" fill="#f0c46a">PG</text></svg>
+  <div class="iname">Pune PG Canteen</div>
+  <div class="itag">Fresh · Hot · To your room</div>
+</div>
 <header><h1>Pune PG Canteen</h1><div class="row" style="gap:8px"><button class="ghost" id="installBtn" hidden>Install app</button><span class="badge" id="cartBadge">Cart · 0</span></div></header>
 <main>
   <section class="hero" aria-label="Pune PG Canteen">
@@ -407,9 +412,14 @@ td input.price-edit{min-height:36px;padding:6px 10px;width:92px;font-size:13px}
     </div>
   </section>
   
+  <section class="hero3d" aria-label="Today's thali, 3D">
+    <canvas id="plate3d" aria-label="Interactive 3D thali. Move your mouse or scroll to turn it."></canvas>
+    <p class="mute hint3d">Move your cursor or scroll to turn the plate</p>
+  </section>
   <div class="card busy"><span class="dot"></span><span id="busyText" class="mute">Checking the kitchen…</span></div>
   <div class="card" id="closedNote" hidden style="border-color:rgba(228,87,46,.6);color:var(--red)"></div>
 
+  <div id="videoStory"></div>
   <div class="row" style="margin:24px 0 12px"><h2 style="margin:0">Today's menu</h2>
     <div class="filters"><button class="ghost on" data-f="all">All</button><button class="ghost" data-f="veg">Veg</button><button class="ghost" data-f="nonveg">Non-veg</button></div>
   </div>
@@ -685,6 +695,228 @@ document.getElementById('menu').addEventListener('pointermove', (e) => {
   card.style.setProperty('--my', (y * 100) + '%');
 });
 </script>
+<script type="module">
+import * as THREE from '/vendor/three.module.js';
+const canvas = document.getElementById('plate3d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (canvas && typeof WebGLRenderingContext !== 'undefined') {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  camera.position.set(0, 4.6, 6.3);
+  camera.lookAt(0, 0.2, 0);
+
+  scene.add(new THREE.HemisphereLight(0xfff3e0, 0x1a120a, 0.9));
+  const key = new THREE.DirectionalLight(0xffd59a, 2.4);
+  key.position.set(-4, 6, 4); scene.add(key);
+  const glow = new THREE.PointLight(0xe5a93c, 6, 16);
+  glow.position.set(3.5, 2.5, -2.5); scene.add(glow);
+
+  // Real photo as the plate's surface (center-cropped to a square)
+  const tex = new THREE.TextureLoader().load('/images/thali.jpg', () => { dirty = true; });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(1, 0.8); tex.offset.set(0, 0.1);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  const plate = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced2, metalness: 0.92, roughness: 0.22 });
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.3, 128), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.05 }));
+  top.rotation.x = -Math.PI / 2; top.position.y = 0.11; plate.add(top);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.36, 0.09, 24, 128), steel);
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.11; plate.add(rim);
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(2.36, 2.02, 0.22, 128, 1, true), steel);
+  wall.position.y = 0; plate.add(wall);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(2.02, 128), new THREE.MeshStandardMaterial({ color: 0x3a3a3a, metalness: 0.7, roughness: 0.5 }));
+  base.rotation.x = Math.PI / 2; base.position.y = -0.11; plate.add(base);
+  scene.add(plate);
+
+  // Soft contact shadow under the plate
+  const shadowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'); const grd = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(0,0,0,.85)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+  })();
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.2; scene.add(shadow);
+
+  // Steam: soft particles rising from the food
+  const N = 70, pos = new Float32Array(N * 3), seed = Array.from({ length: N }, () => Math.random());
+  const steamGeo = new THREE.BufferGeometry(); steamGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const puff = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,241,214,1)'); grd.addColorStop(0.5, 'rgba(255,241,214,.35)'); grd.addColorStop(1, 'rgba(255,241,214,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  })();
+  const steamMat = new THREE.PointsMaterial({ map: puff, color: 0xfff1d6, size: 0.9, transparent: true, opacity: 0.3, depthWrite: false, sizeAttenuation: true });
+  const steam = new THREE.Points(steamGeo, steamMat); scene.add(steam);
+  const resetParticle = (i, t) => {
+    const s = seed[i];
+    pos[i * 3] = Math.sin(s * 12.9 + t * 0.6) * (0.6 + s * 0.9);
+    pos[i * 3 + 1] = 0.4 + ((t * 0.5 + s * 3) % 2.2);
+    pos[i * 3 + 2] = Math.cos(s * 7.3 + t * 0.5) * (0.5 + s * 0.6);
+  };
+
+  let tx = 0, ty = 0, rx = 0, ry = 0, dirty = true, visible = true, t0 = performance.now();
+  const size = () => {
+    const w = canvas.clientWidth, hgt = canvas.clientHeight;
+    renderer.setSize(w, hgt, false); camera.aspect = w / hgt; camera.updateProjectionMatrix(); dirty = true;
+  };
+  size(); addEventListener('resize', size);
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    tx = ((e.clientX - r.left) / r.width - 0.5) * 0.9;
+    ty = ((e.clientY - r.top) / r.height - 0.5) * 0.5;
+  });
+  canvas.addEventListener('pointerleave', () => { tx = 0; ty = 0; });
+  addEventListener('scroll', () => { dirty = true; }, { passive: true });
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(canvas);
+
+  const frame = (now) => {
+    requestAnimationFrame(frame);
+    if (!visible) return;
+    const t = (now - t0) / 1000;
+    const scroll = window.scrollY * 0.002;
+    const targetY = tx + scroll;
+    rx += (ty - rx) * 0.06; ry += (targetY - ry) * 0.06;
+    if (!reduce) {
+      plate.position.y = Math.sin(t * 1.2) * 0.12;
+      steam.position.copy(plate.position);
+      for (let i = 0; i < N; i++) resetParticle(i, t);
+      steamGeo.attributes.position.needsUpdate = true;
+      steamMat.opacity = 0.25 + Math.sin(t * 1.5) * 0.08;
+      dirty = true;
+    }
+    plate.rotation.set(-0.5 + rx, ry, 0);
+    shadow.position.x = plate.position.x; shadow.position.z = 0;
+    if (dirty) { renderer.render(scene, camera); dirty = false; }
+  };
+  requestAnimationFrame(frame);
+}
+
+// Intro curtain: tap or wait, then reveal the site
+(function () {
+  const intro = document.getElementById('intro');
+  if (!intro) return;
+  const hide = () => { intro.classList.add('hide'); setTimeout(() => intro.remove(), 700); };
+  intro.addEventListener('click', hide);
+  setTimeout(hide, 2600);
+})();
+
+
+
+// Video dish sections: scroll scrubs the footage, slow smooth zoom, Order adds to cart
+(function () {
+  const DISHES = [
+    { big: 'Thali', tag: 'Ghar jaisa khana', name: 'Home-style Thali', menu: 'Home-style thali', video: 'thali', desc: 'Soft phulkas, dal tadka, seasonal sabzi, jeera rice, salad and pickle, cooked fresh every afternoon, just like home.' },
+    { big: 'Paneer', tag: 'Straight off the tawa', name: 'Paneer Roll', menu: 'Paneer roll', video: 'paneer', desc: 'Smoky tandoori paneer, crunchy onions and mint chutney wrapped in a hot, flaky paratha.' },
+    { big: 'Pav', tag: 'Butter on butter', name: 'Pav Bhaji', menu: 'Pav bhaji', video: 'pav', desc: 'Spicy mashed bhaji slow-cooked on the tawa, topped with butter and served with toasted pav, onion and lemon.' },
+    { big: 'Chai', tag: 'Kadak. Garam.', name: 'Masala Chai', menu: 'Masala chai', video: 'chai', desc: 'Strong tea boiled with ginger, cardamom and our own masala, poured steaming hot, all day.' },
+    { big: 'Samosa', tag: 'Garam aur karare', name: 'Samosa (2)', menu: 'Samosa (2)', video: 'samosa', desc: 'Crisp golden samosas with a spiced potato filling, served hot with green and red chutney.' }
+  ];
+  const mount = document.getElementById('videoStory');
+  if (!mount) return;
+  const mobile = matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches;
+
+  mount.innerHTML = DISHES.map((d, i) => `
+    <section class="vdish" data-menu="${d.menu}">
+      <div class="vdish-stage">
+        <video class="vdish-video" muted playsinline loop preload="none" poster="/videos/${d.video}${mobile ? '-mobile' : ''}.jpg" aria-label="${d.name} video"></video>
+        <div class="vdish-title" aria-hidden="true">${d.big}</div>
+        <div class="vdish-copy">
+          <span class="vdish-idx">${String(i + 1).padStart(2, '0')} · ${d.tag}</span>
+          <h2>${d.name}</h2>
+          <p>${d.desc}</p>
+          <div class="vdish-row"><span class="vdish-price" data-price-of="${d.menu}">₹--</span><button data-add-name="${d.menu}">Order</button></div>
+        </div>
+      </div>
+    </section>`).join('');
+
+  // Smoke drifting over everything (two stills, moved with CSS)
+  const base = '/videos/smoke' + (mobile ? '-mobile' : '');
+  const smoke = document.createElement('div');
+  smoke.className = 'smoke'; smoke.setAttribute('aria-hidden', 'true');
+  smoke.innerHTML = `<img src="${base}-still-1.jpg" alt=""><img src="${base}-still-2.jpg" alt="">`;
+  document.body.appendChild(smoke);
+
+  const ease = (t) => t * t * (3 - 2 * t);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const items = [...mount.querySelectorAll('.vdish')].map((sec) => {
+    const v = sec.querySelector('video');
+    const title = sec.querySelector('.vdish-title');
+    const copy = sec.querySelector('.vdish-copy');
+    const src = '/videos/' + DISHES.find((d) => d.menu === sec.dataset.menu).video + (mobile ? '-mobile' : '') + '.mp4';
+    const it = { sec, v, title, copy, src, loaded: false, near: false, visible: false, cur: 0, last: 0, scrubbing: false, moved: 0 };
+    const nearIO = new IntersectionObserver((es) => {
+      it.near = es[0].isIntersecting;
+      if (it.near && !it.loaded) { it.loaded = true; v.src = src; v.load(); }
+    }, { rootMargin: '120% 0px' });
+    const visIO = new IntersectionObserver((es) => {
+      it.visible = es[0].isIntersecting;
+      if (it.visible) { if (!reduce) v.play().catch(() => {}); } else v.pause();
+    }, { threshold: 0 });
+    nearIO.observe(sec); visIO.observe(sec);
+    return it;
+  });
+
+  const progress = (sec) => {
+    const r = sec.getBoundingClientRect();
+    const span = sec.offsetHeight - innerHeight;
+    return clamp(-r.top / span, 0, 1);
+  };
+
+  const tick = (now) => {
+    requestAnimationFrame(tick);
+    items.forEach((it) => {
+      if (!it.visible) return;
+      const target = progress(it.sec);
+      // smooth follow: the visible motion trails the finger/wheel gently
+      it.cur += (target - it.cur) * (reduce ? 1 : 0.12);
+      const p = it.cur;
+
+      // gentle zoom (was 0.85 -> 1.12, now 0.95 -> 1.04) and a soft fade
+      const z = 0.95 + 0.09 * ease(p);
+      it.title.style.transform = `translate3d(0, ${(4 - 7 * p).toFixed(2)}%, 0) scale(${z.toFixed(4)})`;
+      it.title.style.opacity = (0.15 + 0.3 * p).toFixed(3);
+      const reveal = ease(clamp((p - 0.18) / 0.22, 0, 1));
+      it.copy.style.opacity = reveal.toFixed(3);
+      it.copy.style.transform = `translate3d(0, ${((1 - reveal) * 36).toFixed(1)}px, 0)`;
+
+      // scrub the footage with scroll (mouse / trackpad); touch screens just play
+      if (!touch && it.v.readyState >= 1 && Number.isFinite(it.v.duration)) {
+        if (Math.abs(p - it.last) > 0.0004) {
+          it.last = p; it.scrubbing = true; it.moved = now;
+          it.v.pause();
+          const t = clamp(p, 0, 1) * (it.v.duration - 0.05);
+          if (!it.v.seeking && Math.abs(it.v.currentTime - t) > 0.03) it.v.currentTime = t;
+        } else if (it.scrubbing && now - it.moved > 180) {
+          it.scrubbing = false;
+          it.v.play().catch(() => {});
+        }
+      }
+    });
+  };
+  requestAnimationFrame(tick);
+
+  // Order buttons: add the matching menu dish to the cart
+  document.addEventListener('click', (e) => {
+    const name = e.target.dataset.addName; if (!name || typeof menu === 'undefined') return;
+    const item = menu.find((d) => d.name === name); if (!item) return;
+    cart[item.id] = (cart[item.id] || 0) + 1;
+    renderMenu(); renderCart();
+    e.target.textContent = 'Added'; setTimeout(() => { e.target.textContent = 'Order'; }, 1200);
+  });
+  api('/api/menu').then((list) => {
+    list.forEach((d) => document.querySelectorAll(`[data-price-of="${d.name}"]`).forEach((el) => { el.textContent = '₹' + d.price; }));
+  });
+})();
+</script>
 <nav id="tabs">
 <button data-tab="menu"><i>🍽️</i>Menu</button><button data-tab="cart"><i>🛒</i>Cart<b id="tabCount"></b></button><button data-tab="order"><i>🛵</i>Order</button><button data-tab="help"><i>💬</i>Help</button>
 </nav>
@@ -694,11 +926,9 @@ document.getElementById('menu').addEventListener('pointermove', (e) => {
 #tabs i{font-style:normal;font-size:20px}#tabs .on{color:#e5a93c;font-weight:700}
 #tabCount{position:absolute;top:4px;left:56%;background:#e4572e;color:#fff;border-radius:9px;padding:0 6px;font-size:11px}#tabCount:empty{display:none}
 body main{padding-top:14px;padding-bottom:110px;max-width:760px}
-.hero-cta,.hero-chips,.hero-ing,#cartBadge,body.in-app #getApp,body.in-app #installBtn{display:none!important}
-body .hero{min-height:0;height:190px;border-radius:18px;overflow:hidden;margin:0 0 14px}
-body .hero .lead{display:none}body .hero h1{font-size:24px}
+#cartBadge,body.in-app #getApp,body.in-app #installBtn{display:none!important}
 body .split{display:block}#noCart,#noOrder{display:none}
-body:not([data-tab=menu]) :is(.hero,.busy,#menu,#reorderCard,#getApp,main>.row){display:none!important}
+body:not([data-tab=menu]) :is(.hero,.hero3d,#videoStory,.busy,#menu,#reorderCard,#getApp,main>.row){display:none!important}
 body:not([data-tab=help]) #helpSec{display:none}
 body:not([data-tab=cart]) :is(#addrCard,#cartCard){display:none}
 body:not([data-tab=order]) #trackCard{display:none}
@@ -737,10 +967,7 @@ $('#addrCard').addEventListener('input',()=>{try{localStorage.setItem(K,JSON.str
 </script>
 <style>
 /* smooth layer: heavy blur/blend/infinite effects band, sirf halke transform/opacity effects */
-*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;-webkit-tap-highlight-color:transparent}
-*,*::before,*::after{mix-blend-mode:normal!important}
-.hero *,.hero-scrim{animation:none!important}
-header{background:#0b0a09!important}
+*{-webkit-tap-highlight-color:transparent}
 .reveal{opacity:1!important;transform:none!important;transition:transform .15s!important}
 .card{box-shadow:none!important}
 body.first .dish-wrap{animation:up .45s cubic-bezier(.2,.8,.2,1) both}
@@ -766,4 +993,5 @@ try{const q=await api('/api/quote',{method:'POST',body:JSON.stringify({items,add
 box.innerHTML=q.offers.map(o=>`<div>${esc(o.label)}: ${+o.pct}% off</div>`).join('')+(q.discount?`<div>Aapki bachat: ₹${+q.discount}</div>`:'')+(q.vip?'<div>VIP: free delivery</div>':'')+`<b style="font-size:18px;color:#e5a93c">Pay: ₹${+q.total}</b>`}catch(e){box.textContent=''}},500)};
 new MutationObserver(run).observe(document.getElementById('lines'),{childList:true});document.getElementById('addrCard').addEventListener('input',run);})();
 </script>
+<script>document.querySelector('.hero a[href="#trackCard"]')?.addEventListener("click",e=>{e.preventDefault();document.querySelector("#tabs [data-tab=order]").click()});</script>
 </body></html>

@@ -1,6 +1,6 @@
 // Canteen service worker. Caches the app shell and static files.
 // API calls (orders, live events) are never cached, so status always stays live.
-const VERSION = 'canteen-v9';
+const VERSION = 'canteen-v11';
 const SHELL = ['/', '/kitchen', '/delivery', '/admin', '/style.css', '/app.js', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

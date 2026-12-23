@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const assistant = require('./assistant');
+process.on('unhandledRejection', (e) => console.error('request error:', e)); // ek galat request se server band na ho
 const ai = require('./ai');
 
 const PORT = process.env.PORT || 3000;
